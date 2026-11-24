@@ -80,6 +80,11 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
         if pa_data is not None and geometry is None:
             geometry = pa_data.get_scan_geometry()
 
+        if not np.isfinite(time_series.attributes["fs"]) or (
+            geometry is not None and not np.isfinite(np.asarray(geometry)).all()
+        ):
+            raise ValueError("scan records no detector geometry or sampling frequency")
+
         logging.debug(
             f"{time_series.attributes}, {geometry.shape if geometry is not None else None}, "
             f"{time_series.raw_data.shape}, {speed_of_sound}"
@@ -145,6 +150,8 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
             hdf5_sub_name=self.get_algorithm_name(),
             field_of_view=self.field_of_view,
         )
+        # First, so the scan's own speed of sound does not replace the one used here.
+        output_data.attributes.update(time_series.attributes)
         output_data.attributes[HDF5Tags.SPEED_OF_SOUND] = speed_of_sound
         output_data.attributes[
             ReconAttributeTags.RECONSTRUCTION_ALGORITHM
@@ -165,8 +172,5 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
         for a in self.attributes:
             output_data.attributes[a] = self.attributes[a]
         output_data.attributes[HDF5Tags.WAVELENGTH] = wavelengths
-
-        for a in time_series.attributes:
-            output_data.attributes[a] = time_series.attributes[a]
 
         return output_data, {}, None

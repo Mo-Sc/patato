@@ -401,7 +401,9 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         # Convert timeseries into an xarray
         attributes = dict(time_series.attributes)
         attributes["fs"] *= self.time_factor
-        attributes[PreprocessingAttributeTags.IMPULSE_RESPONSE] = self.irf_correct
+        attributes[PreprocessingAttributeTags.IMPULSE_RESPONSE] = (
+            self.irf_correct and irf is not None
+        )
         attributes[PreprocessingAttributeTags.PROCESSING_ALGORITHM] = (
             self.get_algorithm_name()
         )

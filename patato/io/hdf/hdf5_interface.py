@@ -143,7 +143,8 @@ class HDF5Writer(WriterInterface):
         self.overwrite = False  # TODO: implement this.
 
     def set_scan_datetime(self, datetime):
-        self.file.attrs[HDF5Tags.DATE] = str(datetime)
+        if not isinstance(datetime, float):
+            self.file.attrs[HDF5Tags.DATE] = str(datetime)
 
     def set_clinical_metadata(self, metadata):
         if not isinstance(metadata, dict):
@@ -552,16 +553,16 @@ class HDF5Reader(ReaderInterface):
         return self.file[HDF5Tags.SCAN_GEOMETRY][:]
 
     def get_impulse_response(self):
-        return self.file[HDF5Tags.IMPULSE_RESPONSE]
+        return self.file.get(HDF5Tags.IMPULSE_RESPONSE)
 
     def _get_wavelengths(self):
         return self.file[HDF5Tags.WAVELENGTH][:]
 
     def _get_water_absorption(self):
-        return (
-            self.file[HDF5Tags.WATER_ABSORPTION_COEFF],
-            self.file[HDF5Tags.WATER_ABSORPTION_COEFF].attrs[HDF5Tags.WATER_PATHLENGTH],
-        )
+        water = self.file.get(HDF5Tags.WATER_ABSORPTION_COEFF)
+        if water is None:
+            return None, None
+        return water, water.attrs[HDF5Tags.WATER_PATHLENGTH]
 
     def _get_datasets(self):
         output = {}

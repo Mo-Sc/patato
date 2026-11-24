@@ -4,7 +4,7 @@
 import numpy as np
 
 from ...core.image_structures.reconstruction_image import Reconstruction
-from ..attribute_tags import ReconAttributeTags
+from ..attribute_tags import HDF5Tags, ReconAttributeTags
 from ..hdf.fileimporter import ReaderInterface
 
 
@@ -87,7 +87,7 @@ class SimpaImporter(ReaderInterface):
             hdf5_sub_name="initial_pressure",
         )
 
-        return {"recons": {("initial_pressure", "0"): recon_class}}
+        return {HDF5Tags.RECONSTRUCTION: {("initial_pressure", "0"): recon_class}}
 
     def __init__(self, filename):
         super().__init__()
