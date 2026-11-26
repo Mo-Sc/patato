@@ -286,6 +286,8 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         )
         if self.absolute == "imag":
             op = jnp.imag
+        elif self.absolute == "abs":
+            op = jnp.abs
         else:
             op = jnp.real
         time_series = op(jnp.fft.ifft(time_series_ft))
