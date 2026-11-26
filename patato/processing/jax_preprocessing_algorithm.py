@@ -288,6 +288,9 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
             op = jnp.imag
         elif self.absolute == "abs":
             op = jnp.abs
+        elif self.absolute == "complex":
+            # the analytic signal itself, for the envelope after reconstruction
+            op = jnp.asarray
         else:
             op = jnp.real
         time_series = op(jnp.fft.ifft(time_series_ft))
@@ -412,6 +415,9 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.window
         attributes[PreprocessingAttributeTags.ENVELOPE_DETECTION] = (
             self.absolute == "abs"
+        )
+        attributes[PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION] = (
+            self.absolute == "complex"
         )
         attributes[PreprocessingAttributeTags.HILBERT_TRANSFORM] = self.hilbert
         attributes[PreprocessingAttributeTags.ACQUISITION_DELAY_CORRECTION] = (

@@ -57,10 +57,30 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
         PreprocessingAttributeTags.ENVELOPE_DETECTION, False
     )
 
+    envelope_after_reconstruction = settings.get(
+        PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION, False
+    )
+    if envelope_after_reconstruction:
+        # Only the JAX preprocessor and backprojection pass complex data through
+        if not do_hilbert_transform:
+            raise ValueError(f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs HILBERT_TRANSFORM.")
+        if do_envelope_detection:
+            raise ValueError(f"Use either {PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} or ENVELOPE_DETECTION, not both.")
+        for tag, supported in (
+            (PreprocessingAttributeTags.PROCESSING_ALGORITHM, "Standard Preprocessor"),
+            (ReconAttributeTags.RECONSTRUCTION_ALGORITHM, "Reference Backprojection"),
+        ):
+            if settings[tag] != supported:
+                raise ValueError(
+                    f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs {tag} '{supported}', not '{settings[tag]}'."
+                )
+
     window_size = settings.get(PreprocessingAttributeTags.WINDOW_SIZE, 512)
 
     absolute_transformation = "imag"
-    if do_envelope_detection:
+    if envelope_after_reconstruction:
+        absolute_transformation = "complex"
+    elif do_envelope_detection:
         absolute_transformation = "abs"
     elif not do_hilbert_transform:
         absolute_transformation = "real"

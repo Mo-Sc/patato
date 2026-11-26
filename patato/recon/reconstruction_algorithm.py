@@ -9,7 +9,7 @@ import numpy as np
 
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.reconstruction_image import Reconstruction
-from ..io.attribute_tags import ReconAttributeTags
+from ..io.attribute_tags import PreprocessingAttributeTags, ReconAttributeTags
 from ..io.msot_data import PAData, HDF5Tags
 from ..processing.processing_algorithm import (
     TimeSeriesProcessingAlgorithm,
@@ -143,6 +143,12 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
                 **kwargs,
                 **self.custom_params,
             )
+
+        if time_series.attributes.get(
+            PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION
+        ):
+            # The preprocessor handed on the analytic signal
+            raw_data = np.abs(raw_data)
 
         output_data = Reconstruction(
             raw_data,
