@@ -16,8 +16,8 @@ int n_samples, __local float* local_sum, int frame_number)
     int det_id = get_global_id(1);
     int loc_id = get_local_id(1);
 
-    int offset = (sqrt(pow(x - detectors[det_id * 3], 2) + pow(y - detectors[det_id * 3 + 1], 2) +
-                pow(z - detectors[det_id * 3 + 2], 2)))/length_scale;
+    int offset = round((sqrt(pow(x - detectors[det_id * 3], 2) + pow(y - detectors[det_id * 3 + 1], 2) +
+                pow(z - detectors[det_id * 3 + 2], 2)))/length_scale);
     local_sum[loc_id] = 0.f;
     if (!(offset < 0 || offset >= n_samples))
     {

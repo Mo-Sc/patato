@@ -17,7 +17,8 @@ def recon_partial(t, geometry, dl, nx, ny, nz, dx, dy, dz):
     x = (x - (nx - 1) / 2) * dx
     y = (y - (ny - 1) / 2) * dy
     z = (z - (nz - 1) / 2) * dz
-    offsets = (
+    # Nearest sample: truncating would place every pixel half a sample too deep
+    offsets = jnp.round(
         jnp.sqrt(
             (geometry[0] - x) ** 2 + (geometry[1] - y) ** 2 + (geometry[2] - z) ** 2
         )

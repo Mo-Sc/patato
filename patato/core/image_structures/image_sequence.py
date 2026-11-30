@@ -115,6 +115,8 @@ class DataSequence(ProcessingResult, ABC):
         from copy import copy
 
         c = copy(self)
+        # must not change the original
+        c.da = self.da.copy(deep=False)
         if cls is not None:
             c.__class__ = cls
         return c

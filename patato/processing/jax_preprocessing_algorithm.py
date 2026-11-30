@@ -6,9 +6,8 @@ from typing import Union, Tuple, Optional, Dict
 
 import numpy as np
 from patato.io.attribute_tags import PreprocessingAttributeTags
-from scipy.signal import hilbert as analytic_signal
-from scipy.signal.windows import hann
 
+from .filters import acquisition_delay, check_irf_time_zero, make_filter
 from .processing_algorithm import TimeSeriesProcessingAlgorithm
 
 try:
@@ -51,9 +50,9 @@ def partial_interpolate(time_series: Array, nt: int, ndet: int) -> Array:
         0, time_series.shape[-2] - 1, ndet * time_series.shape[-2]
     )
     old_detector_i = jnp.arange(time_series.shape[-2])
-    new_times = jnp.linspace(
-        0, time_series.shape[-1] - 1, nt * time_series.shape[-1] + 1
-    )[:-1]
+    # Spacing exactly 1 / nt, as fs *= nt assumes. The last nt - 1 samples lie past
+    # the final input sample and repeat it.
+    new_times = jnp.arange(nt * time_series.shape[-1]) / nt
     old_times = jnp.arange(time_series.shape[-1])
 
     interp_detectors = jax.vmap(jnp.interp, in_axes=(None, None, -1), out_axes=-1)
@@ -62,106 +61,6 @@ def partial_interpolate(time_series: Array, nt: int, ndet: int) -> Array:
     interp_time = jax.vmap(jnp.interp, in_axes=(None, None, 0), out_axes=0)
     new_time_series = interp_time(new_times, old_times, new_time_series)
     return new_time_series
-
-
-def make_filter(
-    n_samples: int,
-    fs: float,
-    irf: Array,
-    hilbert: bool,
-    lp_filter: Optional[float],
-    hp_filter: Optional[float],
-    rise: float = 0.2,
-    n_filter: int = 1024,
-    window: Optional[str] = None,
-    delay: float = 0.0,
-    irf_time_zero: str = "centre",
-):
-    """
-    Make the filter for the time series.
-
-    Parameters
-    ----------
-    n_samples : int
-    fs : float
-    irf : Array
-    hilbert : bool
-    lp_filter : float or None
-    hp_filter : float or None
-    rise : float
-    n_filter : int
-    window
-    delay : float
-        Seconds between the laser pulse and the first recorded sample. Every signal is
-        delayed by this much, so sample n means time n / fs as the reconstruction assumes.
-    irf_time_zero : str
-        "centre": the impulse response's time zero is its middle sample (what fftshift
-        assumes). "peak": it is the envelope peak, so the deconvolution sharpens without
-        moving signals in time.
-
-    Returns
-    -------
-    """
-    output = np.ones((n_samples,), dtype=np.cdouble)
-
-    # Impulse response correction
-    if irf is not None:
-        if irf_time_zero == "peak":
-            peak = int(np.argmax(np.abs(analytic_signal(irf))))
-            irf = np.roll(irf, len(irf) // 2 - peak)
-        irf_shifted = np.fft.fftshift(irf)
-        # Divide by the impulse response to deconvolve
-        output *= (
-            np.conj(np.fft.fft(irf_shifted)) / np.abs(np.fft.fft(irf_shifted)) ** 2
-        )
-        # Suppress high frequencies to avoid amplifying noise - apply a window.
-        output *= np.fft.fftshift(hann(n_samples))
-
-    # Acquisition delay as a phase ramp. The shift is circular: the last samples wrap to
-    # t ~ 0, distances of a fraction of a millimetre from the detectors, outside any FOV.
-    if delay:
-        output *= np.exp(-2j * np.pi * np.fft.fftfreq(n_samples, 1 / fs) * delay)
-
-    # Hilbert Transform
-    frequencies = np.fft.fftfreq(n_samples)
-    if hilbert:
-        # TODO: check this
-        # Multiply positive frequencies by
-        output *= (1 + np.sign(frequencies)) / 2
-
-    frequencies = np.abs(np.fft.fftfreq(n_filter, 1 / fs))
-    filter_output = np.ones_like(frequencies, dtype=np.cdouble)
-
-    if hp_filter is not None:
-        filter_output[frequencies < hp_filter * (1 - rise)] = 0
-        in_rise = np.logical_and(
-            frequencies > hp_filter * (1 - rise), frequencies < hp_filter
-        )
-        filter_output[in_rise] = (frequencies[in_rise] - hp_filter * (1 - rise)) / (
-            hp_filter * rise
-        )
-
-    if lp_filter is not None:
-        filter_output[frequencies > lp_filter * (1 + rise)] = 0
-        in_rise = np.logical_and(
-            frequencies < lp_filter * (1 + rise), frequencies > lp_filter
-        )
-        filter_output[in_rise] = 1 - (frequencies[in_rise] - lp_filter) / (
-            lp_filter * rise
-        )
-
-    time_series = np.fft.ifft(filter_output)
-
-    if window == "hann":
-        time_series *= np.fft.fftshift(hann(n_filter))
-
-    filter_time = np.zeros_like(output)
-    filter_time[: n_filter // 2] = time_series[: n_filter // 2]
-    filter_time[-n_filter // 2 :] = time_series[-n_filter // 2 :]
-
-    filter_output = np.fft.fft(filter_time)
-    output *= filter_output
-    return output
 
 
 class PreProcessor(TimeSeriesProcessingAlgorithm):
@@ -198,21 +97,22 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         hilbert: bool = True,
         lp_filter: Optional[float] = None,
         hp_filter: Optional[float] = None,
-        filter_window_size: int = 512,
-        window: str = "hann",
+        filter_window_size: int = 1024,
+        window: Optional[str] = None,
         absolute: Optional[str] = None,
         universal_backprojection=False,
         acquisition_delay_correction: bool = False,
         irf_time_zero: str = "centre",
+        fir_taps: Optional[int] = None,
+        invert_polarity: bool = False,
     ):
         # Initialise the preprocessor
         super().__init__()
-        if irf_time_zero not in ("centre", "peak"):
-            raise ValueError(
-                f"IRF_TIME_ZERO must be 'centre' or 'peak', not {irf_time_zero!r}."
-            )
+        check_irf_time_zero(irf_time_zero)
         self.acquisition_delay_correction = acquisition_delay_correction
         self.irf_time_zero = irf_time_zero
+        self.fir_taps = fir_taps
+        self.invert_polarity = invert_polarity
         self.time_factor = time_factor
         self.detector_factor = detector_factor
         self.hilbert = hilbert
@@ -248,8 +148,12 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
                 self.hilbert,
                 self.lp_filter,
                 self.hp_filter,
+                n_filter=self.n_filter,
+                window=self.window,
                 delay=delay if self.acquisition_delay_correction else 0.0,
                 irf_time_zero=self.irf_time_zero,
+                fir_taps=self.fir_taps,
+                invert_polarity=self.invert_polarity,
             )
         )
 
@@ -311,6 +215,10 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
             )
             detectors = interpolate_detectors(detectors, self.detector_factor)
         time_series = time_series.reshape(shape[:-2] + time_series.shape[1:])
+        # Backprojection sums over detectors as a discrete integral over the aperture.
+        # Each interpolated detector covers 1 / detector_factor of a real one's arc, so
+        # the image amplitude does not depend on the interpolation.
+        time_series /= self.detector_factor
 
         # Apply energy correction factor:
         if overall_correction_factor is not None:
@@ -361,15 +269,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         # Sampling frequency
         fs = time_series.attributes["fs"]
 
-        delay = 0.0
-        if self.acquisition_delay_correction:
-            delay = pa_data.get_acquisition_delay() if pa_data is not None else None
-            if delay is None:
-                # for compatibility with legacy scans that do not record an acquisition delay
-                raise ValueError(
-                    "DAQ_DELAY_CORRECTION is on, but this scan records no acquisition delay. "
-                    "Re-import it from the original scan, or turn the option off."
-                )
+        delay = acquisition_delay(pa_data) if self.acquisition_delay_correction else 0.0
 
         if self.filter is None:
             self.pre_compute_filter(time_series.shape[-1], fs=fs, irf=irf, delay=delay)
@@ -412,7 +312,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         attributes[PreprocessingAttributeTags.PROCESSING_ALGORITHM] = (
             self.get_algorithm_name()
         )
-        attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.window
+        attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.n_filter
         attributes[PreprocessingAttributeTags.ENVELOPE_DETECTION] = (
             self.absolute == "abs"
         )
@@ -424,6 +324,9 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
             self.acquisition_delay_correction
         )
         attributes[PreprocessingAttributeTags.IRF_TIME_ZERO] = self.irf_time_zero
+        attributes[PreprocessingAttributeTags.INVERT_POLARITY] = self.invert_polarity
+        if self.fir_taps is not None:
+            attributes[PreprocessingAttributeTags.FIR_TAPS] = self.fir_taps
         attributes["acquisition_delay_applied"] = delay
         attributes[PreprocessingAttributeTags.DETECTOR_INTERPOLATION] = (
             self.detector_factor

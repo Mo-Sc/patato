@@ -18,8 +18,8 @@ int n_samples, __local float* local_sum, int frame_number, int frame_offset)
     int n_det_loc = get_local_size(1);
     int n_groups = get_num_groups(1);
 
-    int offset = (sqrt(pow(x - detectors[det_id * 3], 2) + pow(y - detectors[det_id * 3 + 1], 2) +
-                pow(z - detectors[det_id * 3 + 2], 2)))/length_scale;
+    int offset = round((sqrt(pow(x - detectors[det_id * 3], 2) + pow(y - detectors[det_id * 3 + 1], 2) +
+                pow(z - detectors[det_id * 3 + 2], 2)))/length_scale);
     local_sum[loc_id] = 0.f;
 
     if (!(offset < 0 || offset >= n_samples))

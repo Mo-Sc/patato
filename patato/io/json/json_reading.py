@@ -75,7 +75,7 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
                     f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs {tag} '{supported}', not '{settings[tag]}'."
                 )
 
-    window_size = settings.get(PreprocessingAttributeTags.WINDOW_SIZE, 512)
+    window_size = settings.get(PreprocessingAttributeTags.WINDOW_SIZE, 1024)
 
     absolute_transformation = "imag"
     if envelope_after_reconstruction:
@@ -123,7 +123,7 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
     # Whether to do universal backprojection.
     ubp = settings.get("UBP", False)
     # needed to align ithera recons with PATATO BP
-    timing_options = {
+    ithera_options = {
         argument: settings[tag]
         for argument, tag in (
             (
@@ -131,6 +131,8 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
                 PreprocessingAttributeTags.ACQUISITION_DELAY_CORRECTION,
             ),
             ("irf_time_zero", PreprocessingAttributeTags.IRF_TIME_ZERO),
+            ("fir_taps", PreprocessingAttributeTags.FIR_TAPS),
+            ("invert_polarity", PreprocessingAttributeTags.INVERT_POLARITY),
         )
         if tag in settings
     }
@@ -144,7 +146,7 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
         filter_window_size=window_size,
         absolute=absolute_transformation,
         universal_backprojection=ubp,
-        **timing_options,
+        **ithera_options,
     )
     step_2 = reconstruction_algorithm(
         **grid,

@@ -14,9 +14,10 @@ if TYPE_CHECKING:
 
 from ..core.image_structures.pa_time_data import PATimeSeries
 
-from scipy.fft import fft, ifft, fftshift, fftfreq
+from scipy.fft import fft, ifft
 
 from ..io.attribute_tags import PreprocessingAttributeTags
+from .filters import acquisition_delay, check_irf_time_zero, make_filter
 
 from patato.unmixing.spectra import SPECTRA_NAMES
 
@@ -52,13 +53,24 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         hilbert=True,
         lp_filter=None,
         hp_filter=None,
-        filter_window_size=512,
-        window: Union[str, None] = "hann",
+        filter_window_size=1024,
+        window: Union[str, None] = None,
         absolute: Union[bool, str] = None,
         couplant_correction=None,
         couplant_path_length=0,
+        universal_backprojection=False,
+        acquisition_delay_correction: bool = False,
+        irf_time_zero: str = "centre",
+        fir_taps: Optional[int] = None,
+        invert_polarity: bool = False,
     ):
         super().__init__()
+        check_irf_time_zero(irf_time_zero)
+        self.ubp = universal_backprojection
+        self.acquisition_delay_correction = acquisition_delay_correction
+        self.irf_time_zero = irf_time_zero
+        self.fir_taps = fir_taps
+        self.invert_polarity = invert_polarity
         self.time_factor = time_factor
         self.detector_factor = detector_factor
         absolute = "imag" if absolute is None and hilbert else absolute
@@ -90,9 +102,9 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
             detectors = pa_data.get_scan_geometry()
         fs = time_series.attributes["fs"]
         overall_correction_factor = pa_data.get_overall_correction_factor()
+        delay = acquisition_delay(pa_data) if self.acquisition_delay_correction else 0.0
 
-        # Generate the filter
-        ft_filter = self.make_filter(
+        ft_filter = make_filter(
             time_series.shape[-1],
             fs,
             irf if self.irf_correct else None,
@@ -101,6 +113,10 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
             self.hp_filter,
             n_filter=self.n_filter,
             window=self.window,
+            delay=delay,
+            irf_time_zero=self.irf_time_zero,
+            fir_taps=self.fir_taps,
+            invert_polarity=self.invert_polarity,
         )
 
         new_time_series, new_parameters = self._run(
@@ -118,7 +134,7 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         new_time_series.attributes[PreprocessingAttributeTags.PROCESSING_ALGORITHM] = (
             self.get_algorithm_name()
         )
-        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.window
+        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.n_filter
         new_time_series.attributes[PreprocessingAttributeTags.ENVELOPE_DETECTION] = (
             self.absolute == "abs"
         )
@@ -140,6 +156,20 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         new_time_series.attributes["CorrectionFactorApplied"] = (
             overall_correction_factor is not None
         )
+        new_time_series.attributes[
+            PreprocessingAttributeTags.ACQUISITION_DELAY_CORRECTION
+        ] = self.acquisition_delay_correction
+        new_time_series.attributes[PreprocessingAttributeTags.IRF_TIME_ZERO] = (
+            self.irf_time_zero
+        )
+        new_time_series.attributes[PreprocessingAttributeTags.INVERT_POLARITY] = (
+            self.invert_polarity
+        )
+        if self.fir_taps is not None:
+            new_time_series.attributes[PreprocessingAttributeTags.FIR_TAPS] = (
+                self.fir_taps
+            )
+        new_time_series.attributes["acquisition_delay_applied"] = delay
 
         return new_time_series, new_parameters, None
 
@@ -174,11 +204,19 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
             else np.abs
         )
         time_series_td = operation(ifft(time_series_ft, axis=-1))
+        if self.ubp:
+            time_series_td -= np.gradient(time_series_td, axis=-1) * np.arange(
+                time_series_td.shape[-1]
+            )
         time_series.raw_data = time_series_td
 
         # Apply interpolation in time and detector domains.
         time_series, interp_params = self.interpolate(time_series, detectors)
         new_parameters.update(interp_params)
+        # Backprojection sums over detectors as a discrete integral over the aperture.
+        # Each interpolated detector covers 1 / detector_factor of a real one's arc, so
+        # the image amplitude does not depend on the interpolation.
+        time_series.raw_data /= self.detector_factor
 
         # Apply energy correction factor
         extend = (slice(None, None),) * overall_correction_factor.ndim + (None, None)
@@ -222,8 +260,10 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
             np.arange((signal.shape[-1] - 1) * self.time_factor + 1) / self.time_factor
         )
         if exact_ratios:
-            new_samp_ind = np.linspace(
-                0, signal.shape[-1] - 1, self.time_factor * signal.shape[-1]
+            # Spacing exactly 1 / time_factor, as fs *= time_factor assumes. The last
+            # time_factor - 1 samples lie past the final input sample and repeat it.
+            new_samp_ind = (
+                np.arange(self.time_factor * signal.shape[-1]) / self.time_factor
             )
 
         signal = np.apply_along_axis(
@@ -248,65 +288,3 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         extend = (None,) * (pa_data.ndim - 1) + (slice(None, None),)
         pa_data *= ft_filter[extend]
         return pa_data
-
-    @staticmethod
-    def make_filter(
-        n_samples,
-        fs,
-        irf,
-        hilbert,
-        lp_filter,
-        hp_filter,
-        rise=0.2,
-        n_filter=1024,
-        window=None,
-    ) -> np.ndarray:
-        # at the moment, it looks like it is shifting the data a bit??
-        # Impulse Response Correction
-        output = np.ones((n_samples,), dtype=np.cdouble)
-        if irf is not None:
-            irf_shifted = np.zeros_like(irf)
-            irf_shifted[: irf.shape[0] // 2] = irf[irf.shape[0] // 2 :]
-            irf_shifted[-irf.shape[0] // 2 :] = irf[: irf.shape[0] // 2]
-            output *= np.conj(fft(irf_shifted)) / np.abs(fft(irf_shifted)) ** 2
-            from scipy.signal.windows import hann
-
-            output *= fftshift(hann(n_samples))
-
-        # Hilbert Transform
-        frequencies = fftfreq(n_samples)
-        if hilbert:
-            output *= (1 + np.sign(frequencies)) / 2
-
-        frequencies = np.abs(fftfreq(n_filter, 1 / fs))
-        fir_filter = np.ones_like(frequencies, dtype=np.cdouble)
-        if hp_filter is not None:
-            fir_filter[frequencies < hp_filter * (1 - rise)] = 0
-            in_rise = np.logical_and(
-                frequencies > hp_filter * (1 - rise), frequencies < hp_filter
-            )
-            fir_filter[in_rise] = (frequencies[in_rise] - hp_filter * (1 - rise)) / (
-                hp_filter * rise
-            )
-        if lp_filter is not None:
-            fir_filter[frequencies > lp_filter * (1 + rise)] = 0
-            in_rise = np.logical_and(
-                frequencies < lp_filter * (1 + rise), frequencies > lp_filter
-            )
-            fir_filter[in_rise] = 1 - (frequencies[in_rise] - lp_filter) / (
-                lp_filter * rise
-            )
-
-        time_series = ifft(fir_filter)
-
-        if window == "hann":
-            from scipy.signal.windows import hann
-
-            time_series *= fftshift(hann(n_filter))
-
-        filter_time = np.zeros_like(output)
-        filter_time[: n_filter // 2] = time_series[: n_filter // 2]
-        filter_time[-n_filter // 2 :] = time_series[-n_filter // 2 :]
-        fir_filter = fft(filter_time)
-        output *= fir_filter
-        return output
