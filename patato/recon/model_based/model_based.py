@@ -169,6 +169,8 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
         super().__init__(n_pixels, field_of_view, **kwargs)
         self._model_matrix = None
         self._raw_model = None
+        self._cached_key = None
+        self._cached_model = None
 
         if kwargs_model is None:
             kwargs_model = {}
@@ -265,13 +267,16 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             x_0 = self._x_0
             indices = self._indices
         else:
-            detectors = geometry
-            indices = []
-            for i in range(3):
-                if np.all(kwargs["geometry"][:, i] != 0.0):
-                    indices.append(i)
+            detectors = np.asarray(geometry)
+            indices = [i for i in range(3) if np.any(detectors[:, i] != 0.0)]
 
             assert len(indices) == 2
+            # The model uses one pixel count and spacing for both axes
+            if (
+                n_pixels[indices[0]] != n_pixels[indices[1]]
+                or field_of_view[indices[0]] != field_of_view[indices[1]]
+            ):
+                raise ValueError("Model based reconstruction needs a square grid.")
             detx = detectors[:, indices[0]]
             dety = detectors[:, indices[1]]
 
@@ -283,18 +288,33 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             x_0 = -field_of_view[indices[0]] / 2 + dx / 2  # FOV spans the pixel edges
             nt = signal.shape[-1]
 
-            model = self.generate_model(
-                detx,
-                dety,
+            # The model takes seconds to minutes and several GB to build, so it is kept
+            # for the next batch while its inputs are unchanged.
+            key = (
+                detectors.tobytes(),
                 fs,
-                dx,
                 nx,
-                x_0,
+                dx,
                 nt,
-                irf_model=irf,
-                gpu=gpu,
-                c=speed_of_sound,
+                speed_of_sound,
+                None if irf is None else np.asarray(irf).tobytes(),
+                gpu,
             )
+            if key != self._cached_key:
+                self._cached_model = self.generate_model(
+                    detx,
+                    dety,
+                    fs,
+                    dx,
+                    nx,
+                    x_0,
+                    nt,
+                    irf_model=irf,
+                    gpu=gpu,
+                    c=speed_of_sound,
+                )
+                self._cached_key = key
+            model = self._cached_model
         if gpu:
             t = cp.array(signal)
         else:
