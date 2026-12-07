@@ -94,9 +94,7 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         algorithm_id="",
     ):
         super().__init__(algorithm_id)
-        for i, c in enumerate(chromophores):
-            if type(c) == str:
-                chromophores[i] = SPECTRA_NAMES[c]
+        chromophores = [SPECTRA_NAMES[c] if isinstance(c, str) else c for c in chromophores]
         spectra = np.array([c.get_spectrum(wavelengths) for c in chromophores])
         spectra = np.atleast_2d(spectra)
         self.chromophore_names = np.array([c.get_name() for c in chromophores])
