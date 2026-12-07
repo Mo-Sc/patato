@@ -1,6 +1,7 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
+import itertools
 from typing import Tuple, Optional, List, Union
 
 import numpy as np
@@ -22,6 +23,8 @@ from ..utils.rois.roi_type import ROI
 
 class SpectralUnmixer(SpatialProcessingAlgorithm):
     """The spectral unmixer. This takes in reconstruction data and spits out linearly spectrall unmixed data."""
+
+    METHODS = ("ls", "nnls")
 
     @staticmethod
     def re_grid(reconstruction: np.ndarray, scaling_factor: int):
@@ -69,7 +72,10 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         recon_data = self.re_grid(recon_data, self.rescaling_factor)
 
         # Unmix.
-        unmixed = np.einsum("ij...,jk->ik...", recon_data, self.pseudo_inverse)
+        if self.method == "nnls":
+            unmixed = np.moveaxis(self.nnls(np.moveaxis(recon_data, 1, -1)), -1, 1)
+        else:
+            unmixed = np.einsum("ij...,jk->ik...", recon_data, self.pseudo_inverse)
 
         output_data = UnmixedData(
             unmixed.astype(np.float32),
@@ -83,8 +89,34 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         output_data.attributes[UnmixingAttributeTags.SUFFIX] = self.algorithm_id
         output_data.attributes[UnmixingAttributeTags.UNMIXING_WAVELENGTHS] = wavelengths
         output_data.attributes[UnmixingAttributeTags.SPECTRA] = self.chromophore_names
+        output_data.attributes[UnmixingAttributeTags.UNMIXING_METHOD] = self.method
         output_data.hdf5_sub_name = reconstruction.hdf5_sub_name
         return output_data, {}, None
+
+    def nnls(self, pixels: np.ndarray) -> np.ndarray:
+        """non-negative least squares for *pixels* of shape (..., wavelengths).
+
+        NNLS finds the least-squares fit on a subset of chromophores with
+        all coefficients >= 0. 
+        With few chromophores, fitting every subset and keeping the feasible fit
+        with the smallest residual is exact and far faster than a per-pixel
+        scipy.optimize.nnls loop.
+        """
+        pixels = pixels.astype(np.float64)
+        n_chromophores = len(self.chromophore_names)
+        best = np.zeros(pixels.shape[:-1] + (n_chromophores,))
+        best_residual = np.sum(pixels**2, axis=-1)
+        for size in range(1, n_chromophores + 1):
+            for subset in itertools.combinations(range(n_chromophores), size):
+                spectra = self.forward_matrix[list(subset)]
+                fit = pixels @ np.linalg.pinv(spectra)
+                residual = np.sum((pixels - fit @ spectra) ** 2, axis=-1)
+                better = np.all(fit >= 0, axis=-1) & (residual < best_residual)
+                best_residual[better] = residual[better]
+                full_fit = np.zeros_like(best)
+                full_fit[..., subset] = fit
+                best[better] = full_fit[better]
+        return best
 
     def __init__(
         self,
@@ -92,8 +124,14 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         wavelengths,
         rescaling_factor=1,
         algorithm_id="",
+        method="ls",
     ):
+        """method: "ls" (unconstrained least squares, can give negative
+        concentrations) or "nnls" (non-negative least squares)."""
         super().__init__(algorithm_id)
+        if method not in self.METHODS:
+            raise ValueError(f"Unknown unmixing method {method!r}, use one of {self.METHODS}.")
+        self.method = method
         chromophores = [SPECTRA_NAMES[c] if isinstance(c, str) else c for c in chromophores]
         spectra = np.array([c.get_spectrum(wavelengths) for c in chromophores])
         spectra = np.atleast_2d(spectra)
@@ -137,6 +175,8 @@ class SO2Calculator(SpatialProcessingAlgorithm):
         so2 = spatial_data.raw_data[:, hbo2_axis] / thb
         so2 = so2[:, None]
         if self.nan_invalid:
+            # Invalid: a ratio outside [0, 1], or THb <= 0
+            so2[~(thb > 0)[:, None]] = np.nan
             so2[so2 > 1] = np.nan
             so2[so2 < 0] = np.nan
         output_data = SingleParameterData(
