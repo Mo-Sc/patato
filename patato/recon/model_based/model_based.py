@@ -271,12 +271,6 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             indices = [i for i in range(3) if np.any(detectors[:, i] != 0.0)]
 
             assert len(indices) == 2
-            # The model uses one pixel count and spacing for both axes
-            if (
-                n_pixels[indices[0]] != n_pixels[indices[1]]
-                or field_of_view[indices[0]] != field_of_view[indices[1]]
-            ):
-                raise ValueError("Model based reconstruction needs a square grid.")
             detx = detectors[:, indices[0]]
             dety = detectors[:, indices[1]]
 
@@ -315,6 +309,13 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
                 )
                 self._cached_key = key
             model = self._cached_model
+
+        if (
+            n_pixels[indices[0]] != n_pixels[indices[1]]
+            or field_of_view[indices[0]] != field_of_view[indices[1]]
+        ):
+            raise ValueError("Model based reconstruction only supports square grids.")
+
         if gpu:
             t = cp.array(signal)
         else:

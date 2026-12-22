@@ -61,9 +61,12 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
     ) -> Tuple[UnmixedData, dict, None]:
         # Select the right wavelengths:
         wavelengths = self.wavelengths
+        # In the order of self.wavelengths, to match the spectra
         wavelength_indices = np.where(
-            np.isclose(reconstruction.wavelengths[:, None], wavelengths[None, :])
-        )[0]
+            np.isclose(wavelengths[:, None], reconstruction.wavelengths[None, :])
+        )[1]
+        if len(wavelength_indices) != len(wavelengths):
+            raise ValueError("The scan does not have all of the unmixing wavelengths.")
 
         # Get the reconstructed data
         recon_data = reconstruction[:, wavelength_indices].raw_data

@@ -271,8 +271,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
 
         delay = acquisition_delay(pa_data) if self.acquisition_delay_correction else 0.0
 
-        if self.filter is None:
-            self.pre_compute_filter(time_series.shape[-1], fs=fs, irf=irf, delay=delay)
+        self.pre_compute_filter(time_series.shape[-1], fs=fs, irf=irf, delay=delay)
 
         new_detectors = detectors
         if time_series.shape[0] * time_series.shape[1] > PAT_MAXIMUM_BATCH_SIZE != -1:

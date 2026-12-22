@@ -242,9 +242,9 @@ class iTheraMSOT(ReaderInterface):
             attributes[ReconAttributeTags.X_NUMBER_OF_PIXELS] = image.shape[-1]
             attributes[ReconAttributeTags.Y_NUMBER_OF_PIXELS] = image.shape[-2]
             attributes[ReconAttributeTags.Z_NUMBER_OF_PIXELS] = image.shape[-3]
-            attributes[ReconAttributeTags.X_FIELD_OF_VIEW] = fov[-1]
-            attributes[ReconAttributeTags.Y_FIELD_OF_VIEW] = fov[-2]
-            attributes[ReconAttributeTags.Z_FIELD_OF_VIEW] = fov[-3]
+            attributes[ReconAttributeTags.X_FIELD_OF_VIEW] = fov[0]
+            attributes[ReconAttributeTags.Y_FIELD_OF_VIEW] = fov[1]
+            attributes[ReconAttributeTags.Z_FIELD_OF_VIEW] = fov[2]
             attributes[ReconAttributeTags.RECONSTRUCTION_ALGORITHM] = "iThera Ultrasound"
 
             ultrasound_scans.append(
@@ -544,7 +544,7 @@ class iTheraMSOT(ReaderInterface):
 
     def _get_us_data(self):
         # The raw array is C-contiguous, so shape is (Frames, Z, Y, X).
-        # Therefore us_shape and fov are also returned in the same order.
+        # The field of view is returned as (X, Y, Z), like for reconstructions.
         us_files = glob.glob(join(self.scan_folder, "*.us"))
         if len(us_files) > 0:
             us_nodes = self.xml_tree.getElementsByTagName("ULTRA-SOUND-FIELD-OF-VIEW")
@@ -561,11 +561,10 @@ class iTheraMSOT(ReaderInterface):
 
                 us_extents = us_node.getElementsByTagName("Extents")
                 
-                # FOV ORDER: Matched to us_shape (Z, Y, X)
                 fov = (
-                    float(us_extents[0].getElementsByTagName("Z")[0].firstChild.nodeValue),
-                    float(us_extents[0].getElementsByTagName("Y")[0].firstChild.nodeValue),
                     float(us_extents[0].getElementsByTagName("X")[0].firstChild.nodeValue),
+                    float(us_extents[0].getElementsByTagName("Y")[0].firstChild.nodeValue),
+                    float(us_extents[0].getElementsByTagName("Z")[0].firstChild.nodeValue),
                 )
             else:
                 # Fallback if only single resolution is given
