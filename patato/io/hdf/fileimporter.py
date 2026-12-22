@@ -32,8 +32,9 @@ def slice_1d(data, test_data, slices, dim=-1):
 
     t = data
     for s in slices:
-        test_data = test_data[s]
+        # The axis position before slicing, an integer index drops an axis
         wl_axis = test_data.ndim + dim
+        test_data = test_data[s]
         t = slice_wl(t, s, wl_axis)
     return t
 
@@ -172,7 +173,12 @@ class ReaderInterface(metaclass=ABCMeta):
             dataset = self._raw_time_series_data
         wavelengths = self._get_wavelengths()
         cls = PATimeSeries
-        dims = ["frames", cls.get_ax1_label_meaning(), "detectors", "timeseries"]
+        dims = [
+            cls.get_ax0_label_meaning(),
+            cls.get_ax1_label_meaning(),
+            "detectors",
+            "timeseries",
+        ]
 
         dim_coords = [
             np.arange(dataset.shape[0]),
@@ -281,11 +287,10 @@ class ReaderInterface(metaclass=ABCMeta):
         pass
 
     def get_wavelengths(self):
-        # test_data = self._get_run_numbers()
         t = self._get_wavelengths()
-        # todo: reimplement this to support slicing. For that, RUN has to be set. Could be taken for example from the shape of TIMESTAMP
-        # t = slice_1d(t, test_data, self.slices, -1)
-        return t
+        if not self.slices:
+            return t  # also works for files without run numbers
+        return slice_1d(t, self._get_run_numbers(), self.slices, -1)
 
     @abstractmethod
     def _get_water_absorption(self):

@@ -2,12 +2,14 @@
 #  License: MIT
 
 import argparse
+import copy
 import glob
 import re
 from os.path import join
 
-import h5py
 import numpy as np
+from .. import PAData
+from ..io.hdf.hdf5_interface import renumber_group
 from ..utils import sort_key
 
 
@@ -83,9 +85,10 @@ def main():
     for file in sorted(
         glob.glob(join(DATA_FOLDER, "**", "*.hdf5"), recursive=True), key=sort_key
     ):
-        data = h5py.File(file, "r")
-        name_regex = regex.fullmatch(data["raw_data"].attrs["name"])
-        print(file, data["raw_data"].attrs["name"], name_regex)
+        with PAData.from_hdf5(file) as data:
+            scan_name = data.get_scan_name()
+        name_regex = regex.fullmatch(scan_name)
+        print(file, scan_name, name_regex)
         if name_regex is None:
             continue
         name_regex = name_regex.groupdict()
@@ -101,86 +104,48 @@ def main():
             scan_groups[scan_group] = [file]
         else:
             scan_groups[scan_group].append(file)
-        data.close()
 
     for group in scan_groups:
-        rois = []
-        roi_attrs = []
-        roi_names = []
-        roi_numbers = []
-        roi_scan_origin = []
+        rois = []  # (group name, ROI, scan name)
         for file in scan_groups[group]:
-            data = h5py.File(file, "r+")
-            if args.copyfrom is not None:
-                if args.copyfrom not in data["raw_data"].attrs["name"]:
+            with PAData.from_hdf5(file, "r+") as data:
+                scan_name = data.get_scan_name()
+                if args.copyfrom is not None and args.copyfrom not in scan_name:
                     continue
-            if "rois" in data:
-                for a in data["rois"]:
-                    deletion = False  # track whether any rois deleted so we can renumber at the end
-                    for b in data["rois"][a]:
-                        if data["rois"][a][b].attrs.get("copy", default=False):
-                            if args.deleteold or args.justdeletecopies:
-                                del data["rois"][a][b]
-                                deletion = True
+                roi_groups = data.scan_writer.file.get("rois", {})
+                for (name, number), roi in data.get_rois().items():
+                    if not roi_groups[name][number].attrs.get("copy", False):
+                        rois.append((name, roi, scan_name))
+                    elif args.deleteold or args.justdeletecopies:
+                        del roi_groups[name][number]
+                for name in roi_groups:
+                    renumber_group(roi_groups[name])
+        if args.justdeletecopies:
+            continue
+
+        for file in scan_groups[group]:
+            with PAData.from_hdf5(file, "r+") as data:
+                scan_name = data.get_scan_name()
+                if args.copyto is not None and args.copyto not in scan_name:
+                    continue
+                frame_z = data.get_z_positions()[:, 0]
+                for name, roi, origin in rois:
+                    if origin == scan_name:
+                        continue
+                    # An own copy, z and the frames belong to the target scan
+                    roi = copy.copy(roi)
+                    if roi.z not in frame_z:
+                        nearest = frame_z[np.argmin(np.abs(frame_z - roi.z))]
+                        if not np.isclose(nearest, roi.z, atol=1, rtol=0):
                             continue
-                        rois.append(data["rois"][a][b][:])
-                        roi_attrs.append(dict(data["rois"][a][b].attrs))
-                        roi_names.append(a)
-                        roi_numbers.append(b)
-                        roi_scan_origin.append(data["raw_data"].attrs["name"])
-                    if deletion:
-                        original = sorted(list(data["rois"][a].keys()), key=int)
-                        change = [str(x) for x in range(len(original))]
-                        for old, new in zip(original, change):
-                            data["rois"][a].move(old, new)
-            data.close()
-        for file in scan_groups[group]:
-            data = h5py.File(file, "r+")
-            if args.copyto is not None:
-                if args.copyto not in data["raw_data"].attrs["name"]:
-                    continue
-            for roi, att, nam, num, ori in zip(
-                rois, roi_attrs, roi_names, roi_numbers, roi_scan_origin
-            ):
-                if ori != data["raw_data"].attrs["name"]:
-                    zs = np.unique(data["Z-POS"][:])
-                    make_copy = False
-                    if att["z"] in zs:
-                        # print("Able to copy from", ori, data["raw_data"].attrs["name"])
-                        make_copy = True
-                    elif np.any(np.isclose(zs, att["z"], atol=1, rtol=0)):
-                        print(
-                            "Not exact, but close for: ",
-                            ori,
-                            "to",
-                            data["raw_data"].attrs["name"],
-                        )
-                        copy = (
-                            input("Not exact match, copy anyway? Y/[N]")
-                            if not args.copyclose
-                            else True
-                        )
-                        if copy in ["Y", "y", True]:
-                            make_copy = True
-                            old_z = att["z"]
-                            att["z"] = zs[np.argmin(np.abs(zs - att["z"]))]
-                            print(
-                                "Copying, changing z from {:.2f} to {:.2f}".format(
-                                    old_z, att["z"]
-                                )
-                            )
-                    else:
-                        # print("No close positions for: ", ori, "to", data["raw_data"].attrs["name"], "so skipping.")
-                        # print(zs[np.argmin(np.abs(zs - att["z"]))], att["z"])
-                        # print(np.isclose(zs, att["z"], atol=0.1, rtol=0))
-                        make_copy = False
-                    if make_copy and not args.justdeletecopies:
-                        # copy the roi to scan
-                        roi_grp = data.require_group("rois")
-                        roi_grp = roi_grp.require_group(nam)
-                        roi_num = str(len(roi_grp.keys()))
-                        roi_data = roi_grp.create_dataset(roi_num, data=roi)
-                        roi_data.attrs["copy"] = True
-                        for a in att:
-                            roi_data.attrs[a] = att[a]
-            data.close()
+                        print("Not exact, but close for: ", origin, "to", scan_name)
+                        if not args.copyclose and input(
+                            "Not exact match, copy anyway? Y/[N]"
+                        ) not in ["Y", "y"]:
+                            continue
+                        print(f"Copying, changing z from {roi.z:.2f} to {nearest:.2f}")
+                        roi.z = nearest
+                    roi.ax0_index = np.flatnonzero(frame_z == roi.z)
+                    data.add_roi(roi, generated=roi.generated)
+                    roi_group = data.scan_writer.file["rois"][name]
+                    roi_group[str(len(roi_group) - 1)].attrs["copy"] = True

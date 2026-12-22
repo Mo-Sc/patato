@@ -7,6 +7,8 @@ import h5py
 import matplotlib.pyplot as plt
 import numpy as np
 
+from .. import PAData
+
 
 def init_argparse():
     parser = argparse.ArgumentParser(description="Import iThera recons.")
@@ -46,7 +48,8 @@ def main():
     plt.show()
 
     if input("Is this the correct orientation?") == "Y":
-        recs = file.require_group("recons")
+        tags = PAData.from_hdf5(file).scan_writer.tags
+        recs = file.require_group(tags.RECONSTRUCTION)
         recs_g = recs.require_group(args.description)
         if "0" in recs_g:
             del recs_g["0"]

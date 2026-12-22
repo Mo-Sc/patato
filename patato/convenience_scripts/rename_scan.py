@@ -3,7 +3,7 @@
 
 import argparse
 
-import h5py
+from .. import PAData
 
 
 def init_argparse():
@@ -15,17 +15,16 @@ def init_argparse():
 def main():
     p = init_argparse()
     args = p.parse_args()
-    data = h5py.File(args.input_file, "r+")
-    name = data.attrs.get("name", None)
-    if "name" not in data.attrs:
-        name = data["raw_data"].attrs.get("name")
-    original_name = data.attrs.get("original_name", None)
+    data = PAData.from_hdf5(args.input_file, "r+")
+    file_attrs = data.scan_writer.file.attrs
+    name = data.get_scan_name()
+    original_name = file_attrs.get("original_name", None)
     if original_name is None:
         original_name = name
-        data.attrs["original_name"] = name
+        file_attrs["original_name"] = name
     print(f"Current name: {name}. Original name: {original_name}.")
     while not (question := input("What would you like to change the name to? ")):
         print("Please enter a valid name.")
 
-    data.attrs["name"] = question
-    data["raw_data"].attrs["name"] = question
+    data.scan_writer.set_scan_name(question)
+    data.close()

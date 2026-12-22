@@ -87,9 +87,9 @@ class JAXModelBasedReconstruction(ReconstructionAlgorithm):
         super().__init__(n_pixels, field_of_view, **kwargs)
         self._batch = False
         axes = [i for i, x in enumerate(n_pixels) if x != 1]
-        dx = field_of_view[axes[0]] / (n_pixels[axes[0]] - 1)
+        dx = field_of_view[axes[0]] / n_pixels[axes[0]]
         if (
-            dx != field_of_view[axes[1]] / (n_pixels[axes[1]] - 1)
+            dx != field_of_view[axes[1]] / n_pixels[axes[1]]
             or field_of_view[axes[1]] != field_of_view[axes[0]]
         ):
             raise ValueError(
@@ -100,7 +100,7 @@ class JAXModelBasedReconstruction(ReconstructionAlgorithm):
         dety = kwargs["model_geometry"][:, axes[1]]
         fs = kwargs["model_fs"]
         nx = n_pixels[axes[0]]
-        x_0 = -field_of_view[axes[0]] / 2
+        x_0 = -field_of_view[axes[0]] / 2 + dx / 2  # FOV spans the pixel edges
         nt = kwargs["model_nt"]
         c = kwargs["model_c"]
         self._nx_model = nx

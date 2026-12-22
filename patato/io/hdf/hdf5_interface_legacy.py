@@ -16,13 +16,49 @@ from ...io.attribute_tags_orig import (
 )
 from ...io.hdf.fileimporter import ReaderInterface
 from ...utils.rois.roi_type import ROI
-from .hdf5_interface import load_image_from_hdf5
+from .hdf5_interface import HDF5Writer, load_image_from_hdf5
 
 
 _LEGACY_IMAGE_GROUPS = {
     HDF5Tags.RECONSTRUCTION: LegacyHDF5Tags.RECONSTRUCTION,
     HDF5Tags.ULTRASOUND: LegacyHDF5Tags.ULTRASOUND,
 }
+
+
+# Current ROI attribute name -> legacy name
+_LEGACY_ROI_ATTRIBUTES = {
+    getattr(ROITags, tag): name
+    for tag, name in vars(LegacyROITags).items()
+    if not tag.startswith("_")
+}
+
+
+class HDF5WriterLegacy(HDF5Writer):
+    """Adds images and ROIs to a legacy scan under the names HDF5ReaderLegacy reads.
+
+    Only for additions to an existing file, whole scans are saved by HDF5Writer.
+    """
+
+    tags = LegacyHDF5Tags
+    roi_tags = LegacyROITags
+
+    def save_file(self, reader):
+        raise NotImplementedError("New files are written in the current format.")
+
+    def delete_recons(self, name=None, recon_groups=None):
+        if recon_groups is not None:
+            recon_groups = [_LEGACY_IMAGE_GROUPS.get(g, g) for g in recon_groups]
+        super().delete_recons(name, recon_groups)
+
+    def _image_group_name(self, image_data) -> str:
+        name = image_data.get_hdf5_group_name()
+        return _LEGACY_IMAGE_GROUPS.get(name, name)
+
+    def _roi_attributes(self, roi_data) -> dict:
+        return {
+            _LEGACY_ROI_ATTRIBUTES.get(name, name): value
+            for name, value in roi_data.attributes.items()
+        }
 
 
 class HDF5ReaderLegacy(ReaderInterface):

@@ -1,6 +1,9 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
+import os
+import shutil
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -9,10 +12,17 @@ import argparse
 
 class TestCommandLine(unittest.TestCase):
     def setUp(self) -> None:
-        self.hdf5_file = "test_pipeline_folder"
-        f = Path(self.hdf5_file)
-        if not f.exists():
-            f.mkdir()
+        # The scripts write to the scans they process, so work on copies of the test data
+        tests = Path(__file__).parent
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        shutil.copy(tests / "test_data.hdf5", folder.name)
+        shutil.copytree(
+            tests / "test_data_ithera", Path(folder.name) / "test_data_ithera"
+        )
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(folder.name)
+        Path("test_pipeline_folder").mkdir()
 
     @mock.patch(
         "argparse.ArgumentParser.parse_args",

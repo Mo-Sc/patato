@@ -73,7 +73,12 @@ class PATimeSeries(PARawData):
         -------
         PATimeSeries
         """
-        dims = ["frames", cls.get_ax1_label_meaning(), "detectors", "timeseries"]
+        dims = [
+            cls.get_ax0_label_meaning(),
+            cls.get_ax1_label_meaning(),
+            "detectors",
+            "timeseries",
+        ]
         dim_coords = [
             np.arange(dataset.shape[0]),
             wavelengths,

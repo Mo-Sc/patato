@@ -47,9 +47,10 @@ class UnmixingAttributeTags:
     COMPUTE_THB = "THB"
     SUFFIX = "SUFFIX"
     UNMIXING_METHOD = "UNMIXING_METHOD"
-    HAEMOGLOBIN = "HB"
-    OXYHAEMOGLOBIN = "HBO2"
-    MELANIN = "MELANIN"
+    # Values of SPECTRA, spelled like the names in SPECTRA_NAMES
+    HAEMOGLOBIN = "Hb"
+    OXYHAEMOGLOBIN = "HbO2"
+    MELANIN = "Melanin"
     ICG = "ICG"
 
 

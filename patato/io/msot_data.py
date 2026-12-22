@@ -12,6 +12,7 @@ import xarray
 
 from .hdf.fileimporter import ReaderInterface, WriterInterface
 from .hdf.hdf5_interface import HDF5Writer
+from .hdf.hdf5_interface_legacy import HDF5ReaderLegacy, HDF5WriterLegacy
 from .hdf.hdf5_reader_factory import get_hdf5_reader
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.single_image import SingleImage
@@ -460,7 +461,9 @@ class PAData:
             field_of_view=so2.fov_3d,
             attributes=so2.attributes,
         )
-        so2_frequency.da.coords["frames"] = frequencies * 2 * np.pi
+        so2_frequency.da.coords[so2_frequency.get_ax0_label_meaning()] = (
+            frequencies * 2 * np.pi
+        )
         return so2_frequency
 
     def get_scan_so2_frequency_peak(self, fnum=1000):
@@ -473,7 +476,7 @@ class PAData:
         -------
         """
         so2 = self.get_scan_so2_frequency_components(fnum=fnum)
-        raw_data = np.max(so2.raw_data, axis=0)[0]
+        raw_data = np.max(so2.raw_data, axis=0, keepdims=True)
         so2_frequency = SingleImage(
             raw_data,
             so2.ax_1_labels,
@@ -718,8 +721,13 @@ class PAData:
         """
         reader = get_hdf5_reader(filename, mode)
         # IPASC files are read through pacfish and have no PATATO writer backing them.
-        writer = HDF5Writer(reader.file) if hasattr(reader, "file") else None
-        return cls(reader, writer)
+        if not hasattr(reader, "file"):
+            return cls(reader, None)
+        # Additions to a legacy scan keep its names, its reader looks for no others.
+        writer_type = (
+            HDF5WriterLegacy if isinstance(reader, HDF5ReaderLegacy) else HDF5Writer
+        )
+        return cls(reader, writer_type(reader.file))
 
     def save_hdf5(self, filename: str):
         with h5py.File(filename, "a") as file:

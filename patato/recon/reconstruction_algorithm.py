@@ -92,7 +92,7 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
 
         irf = pa_data.get_impulse_response() if pa_data is not None else None
         wavelengths = (
-            time_series.da.coords.get("wavelengths")
+            time_series.ax_1_labels
             if pa_data is None
             else pa_data.get_wavelengths()
         )
