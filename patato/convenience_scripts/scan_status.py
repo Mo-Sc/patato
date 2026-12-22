@@ -6,7 +6,6 @@ import glob
 from os.path import join
 
 import h5py
-from .. import PAData
 from ..utils import sort_key
 
 
@@ -29,11 +28,8 @@ def main():
 
         # 1. Check raw data and print name
 
-        recon_group = None
         if "raw_data" in data_file:
-            data = PAData.from_hdf5(data_file)
-            print("Scan name", data.get_scan_name())
-            recon_group = data.scan_writer.tags.RECONSTRUCTION
+            print("Scan name", data_file["raw_data"].attrs["name"])
         print("Raw data present" if "raw_data" in data_file else "Raw data not present")
         if "raw_data" in data_file:
             print(
@@ -44,9 +40,9 @@ def main():
 
         # 2. Check reconstructions
 
-        if recon_group in data_file:
-            for method in data_file[recon_group]:
-                print(method + ": " + str(len(data_file[recon_group][method])))
+        if "recons" in data_file:
+            for method in data_file["recons"]:
+                print(method + ": " + str(len(data_file["recons"][method])))
         else:
             print("No reconstructions present")
 

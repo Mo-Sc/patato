@@ -12,7 +12,6 @@ import xarray
 
 from .hdf.fileimporter import ReaderInterface, WriterInterface
 from .hdf.hdf5_interface import HDF5Writer
-from .hdf.hdf5_interface_legacy import HDF5ReaderLegacy, HDF5WriterLegacy
 from .hdf.hdf5_reader_factory import get_hdf5_reader
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.single_image import SingleImage
@@ -723,11 +722,7 @@ class PAData:
         # IPASC files are read through pacfish and have no PATATO writer backing them.
         if not hasattr(reader, "file"):
             return cls(reader, None)
-        # Additions to a legacy scan keep its names, its reader looks for no others.
-        writer_type = (
-            HDF5WriterLegacy if isinstance(reader, HDF5ReaderLegacy) else HDF5Writer
-        )
-        return cls(reader, writer_type(reader.file))
+        return cls(reader, HDF5Writer(reader.file))
 
     def save_hdf5(self, filename: str):
         with h5py.File(filename, "a") as file:

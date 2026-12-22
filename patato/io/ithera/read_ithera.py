@@ -87,13 +87,14 @@ class iTheraMSOT(ReaderInterface):
 
             # Note: ilabs viewer numbers sweeps from AcquisitionStartFrame on and hides the
             # pre-record frames before it, so its displayed sweep number differs.
-            # iROI ROIs have no sweep and stay frame-less
+            # iROI ROIs have no sweep and stay frame-less: NaN, since a position would
+            # tie them to a frame when they are read back from HDF5
             frames = np.asarray(annotation["Sweeps"], dtype=int)
-            frame = int(frames[0]) if frames.size else 0
-            wav = 0
-            z = self._get_scanner_z_position()[frame, wav]
-            run = self._get_run_numbers()[frame, wav]
-            repetition = self.get_repetition_numbers()[frame, wav]
+            z = run = repetition = np.nan
+            if frames.size:
+                z = self._get_scanner_z_position()[frames[0], 0]
+                run = self._get_run_numbers()[frames[0], 0]
+                repetition = self._get_repetition_numbers()[frames[0], 0]
 
             for roi_number, roi in enumerate(annotation["ROIs"]):
 
@@ -226,7 +227,7 @@ class iTheraMSOT(ReaderInterface):
 
         output = {}
         if rec_dict:
-            output["reconstructions"] = rec_dict
+            output["recons"] = rec_dict
 
         # Load ultrasound:
         ultrasound_scans = []
@@ -264,7 +265,7 @@ class iTheraMSOT(ReaderInterface):
                 i = n_rec[r_name]
                 n_rec[r_name] += 1
                 us_dict[(r_name, str(i))] = r
-            output["ultrasounds"] = us_dict
+            output["ultrasound"] = us_dict
         return output
 
     def _get_software_version(self):

@@ -1,6 +1,5 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
-# Convention: attribute tags are uppercase. HDF5 groups or datasets are lowercase.
 
 
 class PreprocessingAttributeTags:
@@ -55,12 +54,12 @@ class UnmixingAttributeTags:
 
 
 class ROITags:
-    Z_POSITION = "Z"
-    REPETITION = "REPETITION"
-    ROI_NAME = "CLASS"
-    ROI_POSITION = "POSITION"
-    RUN = "RUN"
-    GENERATED_ROI = "GENERATED"
+    Z_POSITION = "z"
+    REPETITION = "repetition"
+    ROI_NAME = "class"
+    ROI_POSITION = "position"
+    RUN = "run"
+    GENERATED_ROI = "generated"
     ROI_TYPE = "SHAPE_TYPE"
     AX0_INDEX = "AX0_INDEX"
     ROI_GROUP = "ROI_GROUP"
@@ -69,42 +68,42 @@ class ROITags:
 
 
 class GCAttributeTags:
-    STEPS = "STEPS"
-    BUFFER = "BUFFER"
-    SKIP_START = "SKIP_START"
+    STEPS = "steps"
+    BUFFER = "buffer"
+    SKIP_START = "skip_start"
 
 
 class HDF5Tags:
-    POWER = "power"
-    OVERALL_CORR = "correction_factor"
+    POWER = "POWER"
+    OVERALL_CORR = "OverallCorrectionFactor"
     RAW_DATA = "raw_data"
-    RECONSTRUCTION = "reconstructions"
+    RECONSTRUCTION = "recons"
     UNMIXED = "unmixed"
     SO2 = "so2"
     THB = "thb"
     SPEED_OF_SOUND = "speedofsound"
     SAMPLING_FREQ = "fs"
-    SCAN_GEOMETRY = "geometry"
+    SCAN_GEOMETRY = "GEOMETRY"
     WAVELENGTH = "wavelengths"
-    IMPULSE_RESPONSE = "impulse_response"
-    Z_POSITION = "z-pos"
-    REPETITION = "repetition"
+    IMPULSE_RESPONSE = "irf"
+    Z_POSITION = "Z-POS"
+    REPETITION = "REPETITION"
     REGIONS_OF_INTEREST = "rois"
-    RUN = "run"
+    RUN = "RUN"
     DELTA_SO2 = "dso2"
     BASELINE_SO2 = "baseline_so2"
     BASELINE_SO2_STANDARD_DEVIATION = "baseline_so2_sigma"
     TIMESTAMP = "timestamp"
-    TEMPERATURE = "temperature"
-    ULTRASOUND_FRAME_OFFSET = "ultrasound-frame-offset"
+    TEMPERATURE = "TEMPERATURE"
+    ULTRASOUND_FRAME_OFFSET = "ultraSound-frame-offset"
     DATE = "date"
     ORIGINAL_NAME = "original_name"
     SCAN_COMMENT = "comment"
     WATER_ABSORPTION_COEFF = "water-absorption-coefficients"
     WATER_PATHLENGTH = "pathlength"
-    ULTRASOUND = "ultrasounds"
+    ULTRASOUND = "ultrasound"
     ULTRASOUND_FIELD_OF_VIEW = "fov"
-    SCAN_NAME = "scan_name"
+    SCAN_NAME = "name"
     CLINICAL_METADATA = "clinical_metadata"
     DEVICE_INFO = "device_info"
     ACQUISITION_START_FRAME = "acquisition_start_frame"

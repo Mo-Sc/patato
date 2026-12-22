@@ -42,9 +42,9 @@ def slice_1d(data, test_data, slices, dim=-1):
 class ReaderInterface(metaclass=ABCMeta):
 
     def is_clinical(self):
-        return np.all(np.isnan(self.get_scanner_z_position()[:])) or np.all(
-            0.0 == self.get_scanner_z_position()[:]
-        )
+        # The whole scan, one frame of a slice can be at 0 anyway
+        z = self._get_scanner_z_position()[:]
+        return np.all(np.isnan(z)) or np.all(0.0 == z)
 
     def save_to_hdf5(self, filename):
         from ..hdf.hdf5_interface import HDF5Writer

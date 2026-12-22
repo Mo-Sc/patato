@@ -134,9 +134,6 @@ def load_image_from_hdf5(cls, dataset, file):
 
 
 class HDF5Writer(WriterInterface):
-    tags = HDF5Tags
-    roi_tags = ROITags
-
     def delete_images(self, image):
         pass
 
@@ -184,8 +181,8 @@ class HDF5Writer(WriterInterface):
         )
 
     def set_scan_name(self, scan_name: str):
-        self.file.attrs[self.tags.SCAN_NAME] = scan_name
-        self.file[HDF5Tags.RAW_DATA].attrs[self.tags.SCAN_NAME] = scan_name
+        self.file.attrs[HDF5Tags.SCAN_NAME] = scan_name
+        self.file[HDF5Tags.RAW_DATA].attrs[HDF5Tags.SCAN_NAME] = scan_name
 
     def set_temperature(self, temperature: "np.ndarray"):
         self.file.create_dataset(
@@ -236,13 +233,10 @@ class HDF5Writer(WriterInterface):
         )
         water.attrs[HDF5Tags.WATER_PATHLENGTH] = pathlength
 
-    def _image_group_name(self, image_data) -> str:
-        return image_data.get_hdf5_group_name()
-
     def add_image(self, image_data):
         # Image data can be reconstructions, unmixed data etc.
         grp = self.file.require_group(
-            self._image_group_name(image_data)
+            image_data.get_hdf5_group_name()
         )  # E.g. unmixed or recons
         subgroup = grp.require_group(
             image_data.get_hdf5_sub_name()
@@ -346,20 +340,17 @@ class HDF5Writer(WriterInterface):
         else:
             raise NotImplementedError("Cannot save specialist roi type (yet...).")
         # Add attributes
-        for attr, value in self._roi_attributes(roi_data).items():
+        for attr, value in roi_data.attributes.items():
             dataset.attrs[attr] = value
-        dataset.attrs[self.roi_tags.GENERATED_ROI] = generated
-
-    def _roi_attributes(self, roi_data: ROI) -> dict:
-        return roi_data.attributes
+        dataset.attrs[ROITags.GENERATED_ROI] = generated
 
     def rename_roi(self, old_name, new_name, new_position):
         if type(old_name) == str:
             old_name = tuple(old_name.split("/"))
         roi_dataset = self.file[HDF5Tags.REGIONS_OF_INTEREST]
         roi_attrs = roi_dataset["/".join(old_name)].attrs
-        roi_attrs[self.roi_tags.ROI_NAME] = new_name
-        roi_attrs[self.roi_tags.ROI_POSITION] = new_position
+        roi_attrs[ROITags.ROI_NAME] = new_name
+        roi_attrs[ROITags.ROI_POSITION] = new_position
 
         new_dataset_name = new_name + "_" + new_position
         new_number = "0"
@@ -402,7 +393,7 @@ class HDF5Writer(WriterInterface):
         """
         if recon_groups is None:
             recon_groups = [
-                self.tags.RECONSTRUCTION,
+                HDF5Tags.RECONSTRUCTION,
                 HDF5Tags.UNMIXED,
                 HDF5Tags.SO2,
                 HDF5Tags.THB,
@@ -465,10 +456,9 @@ class HDF5Reader(ReaderInterface):
                 roi_group = self.file[HDF5Tags.REGIONS_OF_INTEREST][roi_name]
                 for roi_number in roi_group:
                     dataset = roi_group[roi_number]
-                    # absent for ROIs without a frame (e.g. iLabs iROI), see ROI.attributes
-                    ax0_indices = np.asarray(
-                        dataset.attrs.get(ROITags.AX0_INDEX, []), dtype=int
-                    ).reshape(-1)
+                    ax0_indices = dataset.attrs.get(ROITags.AX0_INDEX)
+                    if ax0_indices is None:
+                        ax0_indices = self._roi_frames(dataset)
                     output[(roi_name, roi_number)] = ROI(
                         dataset[:],
                         dataset.attrs.get(ROITags.Z_POSITION, np.nan),
@@ -484,6 +474,23 @@ class HDF5Reader(ReaderInterface):
                         dataset.attrs.get(ROITags.ROI_GROUP_UID),
                     )
         return output
+
+    def _roi_frames(self, dataset) -> np.ndarray:
+        """Frames of an ROI stored without frame indices, matched by its position, or by
+        its repetition in clinical scans. Empty if it belongs to no frame."""
+        if self.is_clinical():
+            frame_type, match_frames = (
+                ROITags.REPETITION,
+                self._get_repetition_numbers(),
+            )
+        else:
+            frame_type, match_frames = (
+                ROITags.Z_POSITION,
+                self._get_scanner_z_position(),
+            )
+        return np.flatnonzero(
+            np.isclose(match_frames[:, 0], dataset.attrs.get(frame_type, 1.0))
+        )
 
     def __init__(self, file):
         super().__init__()

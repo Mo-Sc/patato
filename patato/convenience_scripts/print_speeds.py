@@ -5,7 +5,7 @@ import argparse
 import glob
 from os.path import join, split
 
-from .. import PAData
+import h5py
 from ..utils import sort_key
 
 
@@ -36,11 +36,14 @@ def main():
     print(args.input)
 
     for filename in sorted(glob.glob(join(args.input, "*.hdf5")), key=sort_key):
-        with PAData.from_hdf5(filename) as data:
+        data_file = h5py.File(filename, "r")
+
+        # 1. Check raw data and print name
+
+        if "raw_data" in data_file:
             fname = split(filename)[-1]
-            name = data.get_scan_name()
-            speed_of_sound = data.get_speed_of_sound()
-            sos = "NOT SET" if speed_of_sound is None else str(speed_of_sound)
+            name = data_file["raw_data"].attrs["name"]
+            sos = str(data_file["raw_data"].attrs.get("speedofsound", "NOT SET"))
             if len(names) >= 1:
                 if (
                     names[-1].split("-")[0].split("_")[0]
