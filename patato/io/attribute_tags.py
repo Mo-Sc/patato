@@ -115,7 +115,6 @@ class HDF5Tags:
     BASELINE_ICG_SIGMA = "baseline_icg_sigma"
     AXIS0_MEANING = "axis0_meaning"
     AXIS1_MEANING = "axis1_meaning"
-    SPECTRA = "spectra"
 
 
 class IPASCTags:
@@ -142,5 +141,5 @@ class AxisNameTags:
 # Map axis-1 meaning to the HDF5 attribute key that stores its labels
 _AXIS1_HDF5ATTR_MAP = {
     AxisNameTags.WAVELENGTH: HDF5Tags.WAVELENGTH,
-    AxisNameTags.SPECTRA: HDF5Tags.SPECTRA,
+    AxisNameTags.SPECTRA: UnmixingAttributeTags.SPECTRA,
 }

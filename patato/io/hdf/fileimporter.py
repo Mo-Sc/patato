@@ -109,7 +109,7 @@ class ReaderInterface(metaclass=ABCMeta):
     def get_segmentation(self):
         test_data = self._get_run_numbers()
         t = self._get_segmentation()
-        t = slice_1d(t, test_data, self.slices, 0)
+        t = slice_1d(t, test_data, self.slices, -2)
         return t
 
     @abstractmethod
@@ -349,7 +349,17 @@ class WriterInterface(metaclass=ABCMeta):
         if reader.get_segmentation() is not None:
             self.set_segmentation(reader.get_segmentation())
         if reader.get_rois() is not None:
+            run_numbers = reader._get_run_numbers()
+            frames = slice_1d(
+                np.arange(run_numbers.shape[0]), run_numbers, reader.slices, -2
+            )
             for roi in reader.get_rois().values():
+                if reader.slices and roi.ax0_index.size:
+                    # A saved slice counts its frames from 0 and holds no other ROIs
+                    roi = copy.copy(roi)
+                    roi.ax0_index = np.flatnonzero(np.isin(frames, roi.ax0_index))
+                    if not roi.ax0_index.size:
+                        continue
                 self.add_roi(roi, generated=False)
 
         self.set_temperature(reader.get_temperature())
