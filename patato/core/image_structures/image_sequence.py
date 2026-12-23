@@ -109,7 +109,6 @@ class DataSequence(ProcessingResult, ABC):
             c.da = c.da[item]
         return c
 
-    # TODO: Implement a concatenate function
     def copy(self, cls=None):
         from copy import copy
 
@@ -318,18 +317,14 @@ class ImageSequence(DataSequence):
         raise NotImplementedError()
 
     def __add__(self, other):
-        # A really lazy implementation of concatenating these datasets. There is 100% a better way to do this..
-        new_data = xarray.concat([self.da, other.da], dim=other.da.dims[0])
-        output = ImageSequence(
-            new_data.values,
-            self.ax_1_labels,
-            self.algorithm_id,
-            self.fov_3d,
-            self.attributes,
-            self.hdf5_sub_name,
-            ax1_meaning=self.get_ax1_label_meaning(),
-        )
-        output.__class__ = self.__class__
+        return self.concat([self, other])
+
+    @staticmethod
+    def concat(sequences: list[ImageSequence]) -> ImageSequence:
+        """Join image sequences along the frames, which are numbered from 0 again."""
+        output = sequences[0].copy()
+        output.da = xarray.concat([s.da for s in sequences], dim="frames", join="exact")
+        output.da.coords["frames"] = np.arange(output.shape[0])
         return output
 
     @property
