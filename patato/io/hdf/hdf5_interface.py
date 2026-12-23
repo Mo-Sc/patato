@@ -216,6 +216,11 @@ class HDF5Writer(WriterInterface):
                         attr = [bytes(a, "utf-8") for a in attr]
                 dataset.attrs[a] = attr
 
+        # The image may cover fewer wavelengths or spectra than its attributes list
+        label = image_data.get_ax1_label_meaning()
+        if label in (HDF5Tags.WAVELENGTH, UnmixingAttributeTags.SPECTRA):
+            dataset.attrs[label] = image_data.ax_1_labels.tolist()
+
     def set_scan_comment(self, comment: str):
         self.file.attrs[HDF5Tags.SCAN_COMMENT] = comment
 

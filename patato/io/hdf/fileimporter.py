@@ -270,9 +270,11 @@ class ReaderInterface(metaclass=ABCMeta):
                 for dataset_type in all_datasets:
                     for reconstruction_type in all_datasets[dataset_type]:
                         if all_datasets[dataset_type][reconstruction_type]:
-                            all_datasets[dataset_type][reconstruction_type] = (
-                                all_datasets[dataset_type][reconstruction_type][s]
-                            )
+                            image = all_datasets[dataset_type][reconstruction_type][s]
+                            if "frames" in image.da.dims:
+                                # ROIs count the frames of a slice from 0
+                                image.da.coords["frames"] = np.arange(image.shape[0])
+                            all_datasets[dataset_type][reconstruction_type] = image
         return all_datasets
 
     @abstractmethod

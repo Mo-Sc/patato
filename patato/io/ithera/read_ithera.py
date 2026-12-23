@@ -12,7 +12,7 @@ from ...core.image_structures.reconstruction_image import Reconstruction
 from ...core.image_structures.ultrasound_image import Ultrasound
 from ...utils.rois.roi_type import ROI
 from ..attribute_tags import ReconAttributeTags
-from ..hdf.fileimporter import ReaderInterface
+from ..hdf.fileimporter import ReaderInterface, slice_1d
 from ..ithera import load_ithera_irf
 from ..ithera.iannotation import IAnnotation
 
@@ -70,6 +70,8 @@ class iTheraMSOT(ReaderInterface):
             return output
 
         iannotation = IAnnotation(iannotation_file)
+        run_numbers = self._get_run_numbers()
+        frames = slice_1d(np.arange(run_numbers.shape[0]), run_numbers, self.slices, -2)
 
         for i, annotation in enumerate(iannotation):
             for roi_number, roi in enumerate(annotation["ROIs"]):
@@ -97,6 +99,7 @@ class iTheraMSOT(ReaderInterface):
                     repetition=repetition,
                     roi_class=roi_class,
                     position=position,
+                    ax0_index=np.flatnonzero(np.isin(frames, annotation["Sweeps"])),
                 )
 
         return output

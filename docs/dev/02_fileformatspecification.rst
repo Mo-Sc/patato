@@ -47,7 +47,7 @@ the HDF5 file in Python.
 
 Their attributes give details about the parameters used to generate each result.
 
-Regions of interest are stored as a list of vertices in the `roi` group, with subgroups named `name_position` and
+Regions of interest are stored as a list of vertices in the `rois` group, with subgroups named `name_position` and
 numbered datasets. Each dataset has shape (n vertices, 2).
 ROI dataset attributes contain information about the slice on which the roi was drawn and the name of the roi.
 
