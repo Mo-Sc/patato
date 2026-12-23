@@ -230,8 +230,9 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
             cp.arange((signal.shape[-1] - 1) * self.time_factor + 1) / self.time_factor
         )
         if exact_ratios:
-            new_samp_ind = cp.linspace(
-                0, signal.shape[-1] - 1, self.time_factor * signal.shape[-1]
+            # Spacing exactly 1 / time_factor, because fs is multiplied by time_factor
+            new_samp_ind = (
+                cp.arange(self.time_factor * signal.shape[-1]) / self.time_factor
             )
 
         new_signal = cp.zeros(
@@ -240,7 +241,10 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
         )
         t = time.time()
 
-        sind, dind = cp.meshgrid(new_samp_ind, new_detector_ind)
+        # Repeat the last sample for positions past it, CuPy would wrap around to the first
+        sind, dind = cp.meshgrid(
+            cp.minimum(new_samp_ind, signal.shape[-1] - 1), new_detector_ind
+        )
 
         # print(dind.shape, signal.shape)
         new_signal += (

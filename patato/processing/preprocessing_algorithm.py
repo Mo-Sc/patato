@@ -223,8 +223,9 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
             np.arange((signal.shape[-1] - 1) * self.time_factor + 1) / self.time_factor
         )
         if exact_ratios:
-            new_samp_ind = np.linspace(
-                0, signal.shape[-1] - 1, self.time_factor * signal.shape[-1]
+            # Spacing exactly 1 / time_factor, because fs is multiplied by time_factor
+            new_samp_ind = (
+                np.arange(self.time_factor * signal.shape[-1]) / self.time_factor
             )
 
         signal = np.apply_along_axis(

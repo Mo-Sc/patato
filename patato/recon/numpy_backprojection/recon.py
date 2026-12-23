@@ -77,7 +77,7 @@ class SlowBackprojection(ReconstructionAlgorithm):
                 leave=False,
             ):
                 detx, dety, detz = geometry[n_detector]
-                d = (
+                d = np.rint(
                     np.sqrt((detx - X) ** 2 + (dety - Y) ** 2 + (detz - Z) ** 2) / dl
                 ).astype(np.int32)
                 output[n_frame] += signal[n_frame, n_detector, d]

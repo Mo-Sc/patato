@@ -50,9 +50,8 @@ def partial_interpolate(time_series: Array, nt: int, ndet: int) -> Array:
         0, time_series.shape[-2] - 1, ndet * time_series.shape[-2]
     )
     old_detector_i = jnp.arange(time_series.shape[-2])
-    new_times = jnp.linspace(
-        0, time_series.shape[-1] - 1, nt * time_series.shape[-1] + 1
-    )[:-1]
+    # Spacing exactly 1 / nt, because the sampling rate is multiplied by nt
+    new_times = jnp.arange(nt * time_series.shape[-1]) / nt
     old_times = jnp.arange(time_series.shape[-1])
 
     interp_detectors = jax.vmap(jnp.interp, in_axes=(None, None, -1), out_axes=-1)
@@ -384,9 +383,9 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         coords["detectors"] = np.linspace(
             0, time_series.shape[-2] - 1, self.detector_factor * time_series.shape[-2]
         )
-        coords["timeseries"] = np.linspace(
-            0, time_series.shape[-1] - 1, self.time_factor * time_series.shape[-1] + 1
-        )[:-1]
+        coords["timeseries"] = (
+            np.arange(self.time_factor * time_series.shape[-1]) / self.time_factor
+        )
 
         new_data = PATimeSeries(
             new_ts, time_series.da.dims, coords, attributes=attributes
