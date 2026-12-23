@@ -224,9 +224,10 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             self._fs = fs
             nx = n_pixels[indices[0]]
             self._nx = nx
-            dx = field_of_view[indices[0]] / (nx - 1)
+            # The field of view spans the outer pixel edges
+            dx = field_of_view[indices[0]] / nx
             self._dx = dx
-            x_0 = -field_of_view[indices[0]] / 2
+            x_0 = (dx - field_of_view[indices[0]]) / 2
             self._x_0 = x_0
 
             gpu = kwargs_model.get("gpu", cuda_enabled)
@@ -308,8 +309,9 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             irf = kwargs.get("irf") if do_irf else None
 
             nx = n_pixels[indices[0]]
-            dx = field_of_view[indices[0]] / (nx - 1)
-            x_0 = -field_of_view[indices[0]] / 2
+            # The field of view spans the outer pixel edges
+            dx = field_of_view[indices[0]] / nx
+            x_0 = (dx - field_of_view[indices[0]]) / 2
             nt = signal.shape[-1]
             if irf is not None:
                 # The preprocessor may have interpolated the signal in time

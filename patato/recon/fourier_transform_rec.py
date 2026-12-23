@@ -340,7 +340,7 @@ class FFTReconstruction(ReconstructionAlgorithm):
         tran[:, 0] = csum.real
 
         # 7. Interpolate onto a Cartesian grid.
-        dx_time = (image_width / (image_pixels - 1)) / c
+        dx_time = (image_width / image_pixels) / c
         k = 2 * np.pi * np.fft.fftshift(np.fft.fftfreq(image_pixels * 3, dx_time))
 
         kx, ky = np.meshgrid(k, k)

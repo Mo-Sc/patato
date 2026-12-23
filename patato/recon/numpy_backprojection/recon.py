@@ -57,11 +57,10 @@ class SlowBackprojection(ReconstructionAlgorithm):
         frames = int(np.prod(original_shape))
         signal = time_series.reshape((frames, *time_series.shape[-2:]))
 
+        # Pixel centres, the field of view spans the outer pixel edges
         xs, ys, zs = [
-            np.linspace(-field_of_view[i] / 2, field_of_view[i] / 2, n_pixels[i])
-            if n_pixels[i] != 1
-            else np.array([0.0])
-            for i in range(3)
+            (np.arange(n) - (n - 1) / 2) * f / n
+            for f, n in zip(field_of_view, n_pixels, strict=True)
         ]
         Z, Y, X = np.meshgrid(zs, ys, xs, indexing="ij")
 
