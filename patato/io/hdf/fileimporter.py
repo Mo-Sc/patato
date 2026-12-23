@@ -171,7 +171,7 @@ class ReaderInterface(metaclass=ABCMeta):
         wavelengths = self._get_wavelengths()
         cls = PATimeSeries
         dims = [
-            cls.get_ax0_label_meaning(),
+            "frames",
             cls.get_ax1_label_meaning(),
             "detectors",
             "timeseries",

@@ -55,7 +55,7 @@ class TestHDF5Load(unittest.TestCase):
             self.pa_data.get_scan_reconstructions()[
                 ("test_recon", "0")
             ].get_ax1_label_meaning(),
-            "WAVELENGTH",
+            "wavelengths",
         )
 
     def test_slicing(self):

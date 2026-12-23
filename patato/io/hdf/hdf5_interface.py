@@ -3,7 +3,6 @@
 
 from __future__ import annotations
 
-import ast
 import json
 from collections.abc import Sequence
 from typing import TYPE_CHECKING
@@ -14,10 +13,9 @@ import numpy as np
 from ...core.image_structures.image_structure_types import IMAGE_DATA_TYPES
 from ...core.image_structures.pa_time_data import PATimeSeries
 from ...io.attribute_tags import (
-    _AXIS1_HDF5ATTR_MAP,
-    AxisNameTags,
     HDF5Tags,
     IPASCTags,
+    ReconAttributeTags,
     ROITags,
     UnmixingAttributeTags,
 )
@@ -27,51 +25,6 @@ from ...utils.rois.roi_type import ROI
 if TYPE_CHECKING:
     import numpy as np
 import dask.array as da
-
-
-def _coerce_attr_to_array(value):
-    # Accept numpy arrays, lists, tuples, bytes->str, or stringified Python lists
-    if value is None:
-        return None
-    if isinstance(value, (list, tuple, np.ndarray)):
-        return np.asarray(value)
-    if isinstance(value, (bytes, bytearray)):
-        try:
-            value = value.decode("utf-8")
-        except Exception:
-            return None
-    if isinstance(value, str):
-        try:
-            parsed = ast.literal_eval(value)
-        except Exception:
-            return None
-        if isinstance(parsed, (list, tuple, np.ndarray)):
-            return np.asarray(parsed)
-        return None
-    return None
-
-
-def _resolve_axis1_labels(dataset, dataset_da, file, axis_tag):
-    # Known attr for labels
-    attr_name = _AXIS1_HDF5ATTR_MAP.get(axis_tag)
-    if attr_name:
-        labels = _coerce_attr_to_array(dataset.attrs.get(attr_name))
-        if labels is None and attr_name in file:
-            # legacy: labels stored at file root
-            labels = np.asarray(file.get(attr_name))
-        if labels is not None:
-            return labels
-
-    # Redundant/unspecified → indices
-    if axis_tag in (AxisNameTags.REDUNDANT, AxisNameTags.UNSPECIFIED):
-        return np.arange(dataset_da.shape[1])
-
-    # Legacy: infer name from path when size==1
-    if dataset_da.shape[1] == 1:
-        return np.asarray([dataset.name.split("/")[-3]])
-
-    # Fallback indices
-    return np.arange(dataset_da.shape[1])
 
 
 def renumber_group(dataset: h5py.Group) -> None:
@@ -100,39 +53,53 @@ def load_image_from_hdf5(cls, dataset, file):
     Returns
     -------
     """
-    dataset_da = da.from_array(dataset, chunks=(1,) + dataset.shape[1:])
+    ax_1_meaning = cls.get_ax1_label_meaning()
+    dataset_da = da.from_array(dataset, chunks=(1, *dataset.shape[1:]))
 
-    # Meanings: prefer stored, else class default
-    ax0_meaning = dataset.attrs.get(HDF5Tags.AXIS0_MEANING, AxisNameTags.FRAME)
-    ax1_meaning = dataset.attrs.get(HDF5Tags.AXIS1_MEANING, cls.get_ax1_label_meaning())
+    # This is very hacky, could do with improving this.
+    if ax_1_meaning == HDF5Tags.WAVELENGTH:
+        ax_1_labels = dataset.attrs.get(HDF5Tags.WAVELENGTH, file["wavelengths"])
+    elif ax_1_meaning == "SPECTRA":
+        ax_1_labels = dataset.attrs["SPECTRA"]
+    elif ax_1_meaning == "":
+        # For ultrasound
+        ax_1_labels = np.arange(dataset_da.shape[1])
+    elif ax_1_meaning is None:
+        # For dso2 etc.
+        ax_1_labels = np.array([dataset.name.split("/")[-3]])
+    elif dataset_da.shape[1] == 1:
+        ax_1_labels = np.array([dataset.name.split("/")[-3]])
+    else:
+        ax_1_labels = np.arange(dataset_da.shape[1])
 
-    # Axis-1 labels
-    ax_1_labels = _resolve_axis1_labels(dataset, dataset_da, file, ax1_meaning)
+    fov = [
+        dataset.attrs.get(fx, None)
+        for fx in [
+            ReconAttributeTags.X_FIELD_OF_VIEW,
+            ReconAttributeTags.Y_FIELD_OF_VIEW,
+            ReconAttributeTags.Z_FIELD_OF_VIEW,
+        ]
+    ]
 
-    # Infer subgroup from HDF5 path: /<group>/<subgroup>/<dataset_name>
-    try:
-        hdf5_sub_name = dataset.parent.name.rsplit("/", 1)[-1]
-    except Exception:
-        hdf5_sub_name = None
+    if all(x is None for x in fov):
+        fov_x = dataset.attrs.get(ReconAttributeTags.OLD_FIELD_OF_VIEW, 1.0)
+        fov = [fov_x, fov_x, fov_x]
 
     # Written as bytes by add_image
     suffix = dataset.attrs.get(UnmixingAttributeTags.SUFFIX, "")
     if isinstance(suffix, bytes):
         suffix = suffix.decode("utf-8")
 
-    obj = cls(
-        raw_data=dataset_da,
-        ax_1_labels=ax_1_labels,
+    new_cls = cls(
+        dataset_da,
+        ax_1_labels,
         algorithm_id=suffix,
-        field_of_view=None,
         attributes=dict(dataset.attrs),
-        hdf5_sub_name=hdf5_sub_name,
+        field_of_view=fov,
     )
-    # Ensure axis-0 meaning is present in attrs (some legacy files might miss it)
-    obj.da.attrs[HDF5Tags.AXIS0_MEANING] = ax0_meaning
-    obj.da.attrs[HDF5Tags.AXIS1_MEANING] = ax1_meaning
-
-    return obj
+    if not cls.is_single_instance():
+        new_cls.hdf5_sub_name = dataset.name.split("/")[-2]
+    return new_cls
 
 
 class HDF5Writer(WriterInterface):
@@ -276,15 +243,10 @@ class HDF5Writer(WriterInterface):
                         attr = [bytes(a, "utf-8") for a in attr]
                 dataset.attrs[a] = attr
 
-        # save axis meanings
-        dataset.attrs[HDF5Tags.AXIS0_MEANING] = image_data.get_ax0_label_meaning()
-        dataset.attrs[HDF5Tags.AXIS1_MEANING] = image_data.get_ax1_label_meaning()
-
-        # save axis-1 labels when there is a well-known attribute for them
-        attr_key = _AXIS1_HDF5ATTR_MAP.get(image_data.get_ax1_label_meaning())
-        if attr_key:
-            labels = getattr(image_data, "ax_1_labels", [])
-            dataset.attrs[attr_key] = labels.tolist()
+        # The image may cover fewer wavelengths or spectra than its attributes list
+        label = image_data.get_ax1_label_meaning()
+        if label in (HDF5Tags.WAVELENGTH, UnmixingAttributeTags.SPECTRA):
+            dataset.attrs[label] = image_data.ax_1_labels.tolist()
 
     def set_scan_comment(self, comment: str):
         self.file.attrs[HDF5Tags.SCAN_COMMENT] = comment

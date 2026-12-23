@@ -1,5 +1,4 @@
 """Pa_time_data. Defines the time-domain version of PARawData class."""
-
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
@@ -7,14 +6,11 @@ import numpy as np
 import numpy.typing as npt
 import xarray
 
-from ...io.attribute_tags import AxisNameTags
 from ..image_structures.pa_raw_data import PARawData
 
 
 class PATimeSeries(PARawData):
     """PATimeSeries is the data structure for time-domain raw PA data."""
-
-    axis1_label_tag = AxisNameTags.WAVELENGTH
 
     def __add__(self, other):
         new_data = xarray.concat([self.da, other.da], dim=other.da.dims[0])
@@ -72,12 +68,7 @@ class PATimeSeries(PARawData):
         -------
         PATimeSeries
         """
-        dims = [
-            cls.get_ax0_label_meaning(),
-            cls.get_ax1_label_meaning(),
-            "detectors",
-            "timeseries",
-        ]
+        dims = ["frames", cls.get_ax1_label_meaning(), "detectors", "timeseries"]
         dim_coords = [
             np.arange(dataset.shape[0]),
             wavelengths,

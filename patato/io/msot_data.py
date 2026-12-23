@@ -304,7 +304,7 @@ class PAData:
         if isinstance(dataset, dict):
             raise NotImplementedError
         new_dataset = SingleImage(
-            operation(dataset.raw_data, axis=0, keepdims=True),
+            operation(dataset.raw_data, axis=0)[0],
             dataset.ax_1_labels,
             field_of_view=dataset.fov_3d,
             attributes=dataset.attributes,
@@ -469,9 +469,7 @@ class PAData:
             field_of_view=so2.fov_3d,
             attributes=so2.attributes,
         )
-        so2_frequency.da.coords[so2_frequency.get_ax0_label_meaning()] = (
-            frequencies * 2 * np.pi
-        )
+        so2_frequency.da.coords["frames"] = frequencies * 2 * np.pi
         return so2_frequency
 
     def get_scan_so2_frequency_peak(self, fnum=1000):
@@ -484,7 +482,7 @@ class PAData:
         -------
         """
         so2 = self.get_scan_so2_frequency_components(fnum=fnum)
-        raw_data = np.max(so2.raw_data, axis=0, keepdims=True)
+        raw_data = np.max(so2.raw_data, axis=0)[0]
         so2_frequency = SingleImage(
             raw_data,
             so2.ax_1_labels,
@@ -503,7 +501,7 @@ class PAData:
         -------
         """
         so2 = self.get_scan_so2_frequency_components(fnum=fnum)
-        raw_data = np.sum(so2.raw_data, axis=0, keepdims=True)
+        raw_data = np.sum(so2.raw_data, axis=0)[0]
         so2_frequency = SingleImage(
             raw_data,
             so2.ax_1_labels,

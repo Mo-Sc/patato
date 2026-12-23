@@ -2,18 +2,21 @@
 #  License: MIT
 
 from ...core.image_structures.image_sequence import ImageSequence
-from ...io.attribute_tags import AxisNameTags, HDF5Tags
+from ...io.attribute_tags import HDF5Tags
 
 
 class Ultrasound(ImageSequence):
     """Data structure for reconstructed ultrasound images."""
 
     save_output = True
-    axis1_label_tag = AxisNameTags.REDUNDANT
 
     @staticmethod
     def is_single_instance():
         return False
+
+    @staticmethod
+    def get_ax1_label_meaning():
+        return ""
 
     def get_hdf5_group_name(self) -> str:
         return HDF5Tags.ULTRASOUND

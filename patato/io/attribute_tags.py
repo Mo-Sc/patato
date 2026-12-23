@@ -113,8 +113,6 @@ class HDF5Tags:
     DELTA_ICG = "dicg"
     BASELINE_ICG = "baseline_icg"
     BASELINE_ICG_SIGMA = "baseline_icg_sigma"
-    AXIS0_MEANING = "axis0_meaning"
-    AXIS1_MEANING = "axis1_meaning"
 
 
 class IPASCTags:
@@ -130,19 +128,3 @@ class IPASCTags:
     DEVICE_INFO = "patato_device_info"
     # Group that holds the IPASC metadata inside a PATATO file
     GROUP = "ipasc"
-
-
-class AxisNameTags:
-    WAVELENGTH = "WAVELENGTH"
-    SPECTRA = "SPECTRA"
-    PARAM = "PARAMETER"
-    FRAME = "FRAME"
-    REDUNDANT = "REDUNDANT"  # axis exists only for structural consistency
-    UNSPECIFIED = "UNSPECIFIED"  # no information available about axis meaning
-
-
-# Map axis-1 meaning to the HDF5 attribute key that stores its labels
-_AXIS1_HDF5ATTR_MAP = {
-    AxisNameTags.WAVELENGTH: HDF5Tags.WAVELENGTH,
-    AxisNameTags.SPECTRA: UnmixingAttributeTags.SPECTRA,
-}
