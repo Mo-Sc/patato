@@ -2,7 +2,6 @@
 #  License: MIT
 
 import itertools
-from typing import Tuple, Optional, List, Union
 
 import numpy as np
 
@@ -10,15 +9,15 @@ from ..core.image_structures.reconstruction_image import Reconstruction
 from ..core.image_structures.single_image import SingleImage
 from ..core.image_structures.single_parameter_data import SingleParameterData
 from ..core.image_structures.unmixed_image import UnmixedData
-from ..io.attribute_tags import UnmixingAttributeTags, GCAttributeTags
-from ..io.msot_data import PAData, HDF5Tags
+from ..io.attribute_tags import GCAttributeTags, UnmixingAttributeTags
+from ..io.msot_data import HDF5Tags, PAData
 from ..processing.processing_algorithm import (
-    SpatialProcessingAlgorithm,
     ProcessingResult,
+    SpatialProcessingAlgorithm,
 )
-from ..unmixing.spectra import Spectrum, SPECTRA_NAMES
-from ..utils.time_series_analysis import find_gc_boundaries
+from ..unmixing.spectra import SPECTRA_NAMES, Spectrum
 from ..utils.rois.roi_type import ROI
+from ..utils.time_series_analysis import find_gc_boundaries
 
 
 class SpectralUnmixer(SpatialProcessingAlgorithm):
@@ -58,7 +57,7 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
 
     def run(
         self, reconstruction: Reconstruction, _, **kwargs
-    ) -> Tuple[UnmixedData, dict, None]:
+    ) -> tuple[UnmixedData, dict, None]:
         # Select the right wavelengths:
         wavelengths = self.wavelengths
         # In the order of self.wavelengths, to match the spectra
@@ -100,7 +99,7 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         """non-negative least squares for *pixels* of shape (..., wavelengths).
 
         NNLS finds the least-squares fit on a subset of chromophores with
-        all coefficients >= 0. 
+        all coefficients >= 0.
         With few chromophores, fitting every subset and keeping the feasible fit
         with the smallest residual is exact and far faster than a per-pixel
         scipy.optimize.nnls loop.
@@ -123,7 +122,7 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
 
     def __init__(
         self,
-        chromophores: List[Union[Spectrum, str]],
+        chromophores: list[Spectrum | str],
         wavelengths,
         rescaling_factor=1,
         algorithm_id="",
@@ -133,9 +132,13 @@ class SpectralUnmixer(SpatialProcessingAlgorithm):
         concentrations) or "nnls" (non-negative least squares)."""
         super().__init__(algorithm_id)
         if method not in self.METHODS:
-            raise ValueError(f"Unknown unmixing method {method!r}, use one of {self.METHODS}.")
+            raise ValueError(
+                f"Unknown unmixing method {method!r}, use one of {self.METHODS}."
+            )
         self.method = method
-        chromophores = [SPECTRA_NAMES[c] if isinstance(c, str) else c for c in chromophores]
+        chromophores = [
+            SPECTRA_NAMES[c] if isinstance(c, str) else c for c in chromophores
+        ]
         spectra = np.array([c.get_spectrum(wavelengths) for c in chromophores])
         spectra = np.atleast_2d(spectra)
         self.chromophore_names = np.array([c.get_name() for c in chromophores])
@@ -178,10 +181,10 @@ class SO2Calculator(SpatialProcessingAlgorithm):
         so2 = spatial_data.raw_data[:, hbo2_axis] / thb
         so2 = so2[:, None]
         if self.nan_invalid:
-            # Invalid: a ratio outside [0, 1], or THb <= 0
-            so2[~(thb > 0)[:, None]] = np.nan
             so2[so2 > 1] = np.nan
             so2[so2 < 0] = np.nan
+            # Hb and HbO2 both negative give a ratio between 0 and 1
+            so2[thb[:, None] < 0] = np.nan
         output_data = SingleParameterData(
             so2.astype(np.float32),
             ["so2"],
@@ -262,7 +265,7 @@ class GasChallengeAnalyser(SpatialProcessingAlgorithm):
         pa_data: PAData,
         reference_name=("reference_", "0"),
         **kwargs,
-    ) -> Optional[Tuple[SingleImage, dict, Optional[List[ProcessingResult]]]]:
+    ) -> tuple[SingleImage, dict, list[ProcessingResult] | None] | None:
         """
         This algorithm takes in a so2 time series and a PA data object (pa_data) and returns a tuple containing the
         delta sO2 (change in sO2 between the baseline and the challenge), an empty dictionary (for compatibility with
@@ -286,7 +289,7 @@ class GasChallengeAnalyser(SpatialProcessingAlgorithm):
             a list containing the mean and standard deviation of the baseline sO2.
         """
 
-        if type(reference_name) == ROI:
+        if isinstance(reference_name, ROI):
             roi_reference = reference_name
         else:
             rois = pa_data.get_rois()
@@ -388,8 +391,8 @@ class DCEAnalyser(SpatialProcessingAlgorithm):
         pa_data: PAData,
         reference_name=("reference_", "0"),
         **kwargs,
-    ) -> Optional[Tuple[SingleImage, dict, Optional[List[ProcessingResult]]]]:
-        if type(reference_name) == ROI:
+    ) -> tuple[SingleImage, dict, list[ProcessingResult] | None] | None:
+        if isinstance(reference_name, ROI):
             roi_reference = reference_name
         else:
             rois = pa_data.get_rois()

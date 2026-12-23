@@ -3,8 +3,8 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from ..image_structures.image_sequence import ImageSequence
 from ...io.attribute_tags import AxisNameTags
+from ..image_structures.image_sequence import ImageSequence
 
 
 class SingleParameterData(ImageSequence):

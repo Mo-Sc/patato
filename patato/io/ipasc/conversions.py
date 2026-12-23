@@ -51,7 +51,9 @@ def temperature_to_ipasc(temperature_c):
     Convert acquisition temperatures to kelvin, or return None if they were never recorded.
     """
     temperature_c = np.asarray(temperature_c, dtype=float)
-    if temperature_c.size == 0 or np.all(np.isnan(temperature_c) | (temperature_c == 0)):
+    if temperature_c.size == 0 or np.all(
+        np.isnan(temperature_c) | (temperature_c == 0)
+    ):
         return None
     return temperature_c - ABSOLUTE_ZERO_C
 

@@ -1,17 +1,16 @@
 import glob
-from pathlib import Path
-
-import matplotlib.pyplot as plt
-
+import os
 import tkinter as tk
-from tkinter import filedialog, Listbox, messagebox
+from pathlib import Path
+from tkinter import Listbox, filedialog, messagebox
+
 import customtkinter as ctk
+import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.widgets import PolygonSelector
-from .. import PAData, ROI
-from ..utils.roi_operations import ROI_NAMES, REGION_COLOURS, close_loop
 
-import os
+from .. import ROI, PAData
+from ..utils.roi_operations import REGION_COLOURS, ROI_NAMES, close_loop
 
 try:
     from matplotlib.backends.backend_tkagg import (
@@ -334,7 +333,7 @@ class HDF5ViewerApp:
                 or draw_all_rois
             ):
                 colour = "C0"
-                for k, c in zip(ROI_NAMES, REGION_COLOURS):
+                for k, c in zip(ROI_NAMES, REGION_COLOURS, strict=False):
                     if k in r:
                         colour = c
 
@@ -386,7 +385,7 @@ class HDF5ViewerApp:
                     recon = pa_data.get_scan_reconstructions()
 
                     # Change this so that you can view different reconstructions
-                    recon = recon[list(recon.keys())[0]]
+                    recon = recon[next(iter(recon.keys()))]
 
                     # Update the frame and wavelength sliders.
                     self.slider1.configure(
@@ -418,7 +417,7 @@ class HDF5ViewerApp:
             except Exception as e:
                 import traceback
 
-                self.show_error_message(f"Error loading HDF5 file: {str(e)}")
+                self.show_error_message(f"Error loading HDF5 file: {e!s}")
                 traceback.print_exception(type(e), e, e.__traceback__)
 
     def show_error_message(self, message):
@@ -471,7 +470,7 @@ class HDF5ViewerApp:
         self.toggle_drawing()
         if self.drawing:
             self.polygon_selector = PolygonSelector(
-                self.ax, self.poly_onselect, props=dict(color="r")
+                self.ax, self.poly_onselect, props={"color": "r"}
             )
         else:
             self.polygon_selector.set_visible(False)

@@ -1,26 +1,51 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from typing import Sequence
+import warnings
+from collections.abc import Sequence
 
 import numpy as np
 from pylops import MatrixMult
 from tqdm.auto import tqdm
 
-import warnings
-
+from ...core.image_structures.pa_time_data import PATimeSeries
+from ...io.msot_data import PAData
+from ..reconstruction_algorithm import ReconstructionAlgorithm
 from .cuda_implementation import get_model as get_model_gpu_single_c
 from .cuda_implementation_refraction import get_model as get_model_gpu_double_c
 from .numpy_implementation import get_model as get_model_cpu_single_c
-from ..reconstruction_algorithm import ReconstructionAlgorithm
-from ...core.image_structures.pa_time_data import PATimeSeries
-from ...io.msot_data import PAData
 
 try:
     cuda_enabled = True
     import cupy as cp
-except:
+except Exception:
     cuda_enabled = False
+
+
+def resample_irf(irf: np.ndarray, nt: int) -> np.ndarray:
+    """
+    Resample an impulse response to match a time series that was interpolated in time.
+
+    Parameters
+    ----------
+    irf : np.ndarray
+        Impulse response, with zero delay at the central sample.
+    nt : int
+        Number of samples in the time series. If this is not a multiple of the length of the impulse response, the
+        impulse response is returned unchanged.
+
+    Returns
+    -------
+    np.ndarray
+        Impulse response with nt samples, zero delay at the central sample and the same sum.
+    """
+    n = irf.shape[0]
+    if nt <= n or nt % n != 0:
+        return irf
+    factor = nt // n
+    # Positions of the new samples, in units of the old ones
+    positions = n // 2 + (np.arange(nt) - nt // 2) / factor
+    return np.interp(positions, np.arange(n), irf, left=0, right=0) / factor
 
 
 class ModelBasedReconstruction(ReconstructionAlgorithm):
@@ -218,11 +243,13 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             self._model = None
             self._indices = None
             warnings.warn(
-                "Model matrix has not been precomputed, as insufficient information was supplied."
+                "Model matrix has not been precomputed, as insufficient information was supplied.",
+                stacklevel=2,
             )
         warnings.warn(
             "This class is experimental. If you would like to contribute to further development of this "
-            "approach, please get in touch."
+            "approach, please get in touch.",
+            stacklevel=2,
         )
 
     def pre_prepare_data(self, x: PATimeSeries):
@@ -268,31 +295,31 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
             indices = self._indices
         else:
             detectors = np.asarray(geometry)
-            indices = [i for i in range(3) if np.any(detectors[:, i] != 0.0)]
+            indices = []
+            for i in range(3):
+                if np.any(detectors[:, i] != 0.0):
+                    indices.append(i)
 
             assert len(indices) == 2
             detx = detectors[:, indices[0]]
             dety = detectors[:, indices[1]]
 
             do_irf = self.custom_params.get("do_irf", True)
-            irf = kwargs["irf"] if do_irf else None
+            irf = kwargs.get("irf") if do_irf else None
 
             nx = n_pixels[indices[0]]
             dx = field_of_view[indices[0]] / nx
             x_0 = -field_of_view[indices[0]] / 2 + dx / 2  # FOV spans the pixel edges
             nt = signal.shape[-1]
+            if irf is not None:
+                # The preprocessor may have interpolated the signal in time
+                irf = resample_irf(np.asarray(irf[:]), nt)
 
-            # The model takes seconds to minutes and several GB to build, so it is kept
-            # for the next batch while its inputs are unchanged.
+            # Building the model is slow, so cache it for reuse
             key = (
                 detectors.tobytes(),
-                fs,
-                nx,
-                dx,
-                nt,
-                speed_of_sound,
-                None if irf is None else np.asarray(irf).tobytes(),
-                gpu,
+                None if irf is None else irf.tobytes(),
+                (fs, dx, nx, nt, gpu, speed_of_sound),
             )
             if key != self._cached_key:
                 self._cached_model = self.generate_model(
@@ -329,8 +356,8 @@ class ModelBasedReconstruction(ReconstructionAlgorithm):
         # Reverse output shape to be (z, y, x) order
         output_shape = tuple(output_shape[::-1])
 
-        t = t.reshape((np.prod(t.shape[:-2]),) + t.shape[-2:])
-        output = np.zeros((t.shape[0],) + output_shape)
+        t = t.reshape((np.prod(t.shape[:-2]), *t.shape[-2:]))
+        output = np.zeros((t.shape[0], *output_shape))
 
         for i, t0 in enumerate(tqdm(t)):
             result = model(t0.flatten()).reshape(output_shape)

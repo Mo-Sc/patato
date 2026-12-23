@@ -3,6 +3,7 @@
 #  License: MIT
 
 import logging
+from datetime import UTC
 from os.path import split
 
 import numpy as np
@@ -43,7 +44,7 @@ class IPASCInterface(ReaderInterface):
         self.geometry = self.pa_data.get_detector_position()
 
         if (
-            self.pa_data.get_custom_meta_datum(IPASCTags.CORRECTION_FACTOR) is None
+            self._patato_correction_factor() is None
             and self.pa_data.get_overall_gain() is None
         ):
             logger.warning(
@@ -97,7 +98,9 @@ class IPASCInterface(ReaderInterface):
     def get_device_info(self) -> dict:
         import pacfish as pf
 
-        general = self.pa_data.meta_data_device.get(pf.MetadataDeviceTags.GENERAL.tag, {})
+        general = self.pa_data.meta_data_device.get(
+            pf.MetadataDeviceTags.GENERAL.tag, {}
+        )
         return dict(general.get(IPASCTags.DEVICE_INFO, {}))
 
     def _get_scan_times(self):
@@ -110,8 +113,15 @@ class IPASCInterface(ReaderInterface):
             self._per_acquisition(self.pa_data.get_temperature())
         )
 
+    def _patato_correction_factor(self):
+        factor = self.pa_data.get_custom_meta_datum(IPASCTags.EXPORT_CORRECTION_FACTOR)
+        if factor is None:
+            # Exported by older OPTARI versions
+            factor = self.pa_data.get_custom_meta_datum(IPASCTags.CORRECTION_FACTOR)
+        return factor
+
     def _get_correction_factor(self):
-        factor = self.pa_data.get_custom_meta_datum(IPASCTags.CORRECTION_FACTOR)
+        factor = self._patato_correction_factor()
         if factor is not None:
             return np.asarray(factor, dtype=float).reshape(
                 self.nframes, self.nwavelengths
@@ -140,8 +150,10 @@ class IPASCInterface(ReaderInterface):
     def get_impulse_response(self):
         # IPASC records a detector frequency response, which is magnitude against frequency
         # with no phase. PATATO deconvolves with the complex spectrum of a time domain
-        # impulse response, which cannot be recovered from magnitude alone.
-        return None
+        # impulse response, which cannot be recovered from magnitude alone. Files that
+        # PATATO exported carry the impulse response itself.
+        irf = self.pa_data.get_custom_meta_datum(IPASCTags.EXPORT_IMPULSE_RESPONSE)
+        return None if irf is None else np.asarray(irf)
 
     def _get_water_absorption(self):
         return None, None
@@ -159,14 +171,14 @@ class IPASCInterface(ReaderInterface):
         return self.scan_name
 
     def get_scan_datetime(self):
-        from datetime import datetime, timezone
+        from datetime import datetime
 
         timestamps = self.pa_data.get_measurement_time_stamps()
         if timestamps is None:
             return np.nan
         # IPASC times are seconds since the Unix epoch, so the offset is zero.
         first = float(np.asarray(timestamps).reshape(-1)[0])
-        return datetime.fromtimestamp(first, timezone.utc)
+        return datetime.fromtimestamp(first, UTC)
 
     def get_scan_comment(self):
         return ""

@@ -8,9 +8,10 @@ except ImportError:
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from os.path import dirname, join, exists
+from os.path import dirname, exists, join
 
 import numpy as np
+
 from .cuda_implementation import get_hash
 
 
@@ -19,7 +20,7 @@ def generate_model(det_x, det_y, dl_0, dl_1, y_cutoff, dx, nx, x_0, nt):
     # Load the cuda code:
     directory = dirname(__file__)
 
-    with open(join(directory, "generate_model_refraction.cu"), "r") as w:
+    with open(join(directory, "generate_model_refraction.cu")) as w:
         cuda_code = w.read()
     calculate_element = cp.RawKernel(cuda_code, "calculate_element", jitify=True)
 
@@ -40,7 +41,7 @@ def generate_model(det_x, det_y, dl_0, dl_1, y_cutoff, dx, nx, x_0, nt):
 
     positions = cp.repeat(cp.arange(nx * nx)[:, None], ntpixel, axis=-1).flatten()
 
-    for detx, dety in zip(det_x, det_y):
+    for detx, dety in zip(det_x, det_y, strict=False):
         i += 1
         # TODO: optimise the block/grid size below.
         calculate_element(

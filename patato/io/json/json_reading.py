@@ -2,20 +2,19 @@
 #  License: MIT
 
 import json
-from typing import Union, Optional
 
+from ...processing.preprocessing_types import PREPROCESSING_NAMES
+from ...recon import RECONSTRUCTION_NAMES
+from ...unmixing.unmixer import SO2Calculator, SpectralUnmixer, THbCalculator
 from ..attribute_tags import (
     PreprocessingAttributeTags,
-    UnmixingAttributeTags,
     ReconAttributeTags,
+    UnmixingAttributeTags,
 )
 from ..msot_data import PAData
-from ...processing.preprocessing_types import PREPROCESSING_NAMES
-from ...unmixing.unmixer import SpectralUnmixer, SO2Calculator, THbCalculator
-from ...recon import RECONSTRUCTION_NAMES
 
 
-def read_reconstruction_preset(json_path: Union[str, dict]):
+def read_reconstruction_preset(json_path: str | dict):
     """
     Load and parse the reconstruction preset from the specified JSON file or dictionary.
 
@@ -30,7 +29,7 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
         The parsed reconstruction preset as a pipeline element.
     """
     # Load json
-    if type(json_path) == str:
+    if isinstance(json_path, str):
         with open(json_path) as json_file:
             settings = json.load(json_file)
     else:
@@ -63,9 +62,13 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
     if envelope_after_reconstruction:
         # Only the JAX preprocessor and backprojection pass complex data through
         if not do_hilbert_transform:
-            raise ValueError(f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs HILBERT_TRANSFORM.")
+            raise ValueError(
+                f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs HILBERT_TRANSFORM."
+            )
         if do_envelope_detection:
-            raise ValueError(f"Use either {PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} or ENVELOPE_DETECTION, not both.")
+            raise ValueError(
+                f"Use either {PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} or ENVELOPE_DETECTION, not both."
+            )
         for tag, supported in (
             (PreprocessingAttributeTags.PROCESSING_ALGORITHM, "Standard Preprocessor"),
             (ReconAttributeTags.RECONSTRUCTION_ALGORITHM, "Reference Backprojection"),
@@ -75,7 +78,13 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
                     f"{PreprocessingAttributeTags.ENVELOPE_AFTER_RECONSTRUCTION} needs {tag} '{supported}', not '{settings[tag]}'."
                 )
 
-    window_size = settings.get(PreprocessingAttributeTags.WINDOW_SIZE, 1024)
+    # Not every preprocessor has these options, and their defaults differ
+    options = {}
+    if PreprocessingAttributeTags.WINDOW_SIZE in settings:
+        options["filter_window_size"] = settings[PreprocessingAttributeTags.WINDOW_SIZE]
+    # Whether to do universal backprojection.
+    if settings.get("UBP", False):
+        options["universal_backprojection"] = True
 
     absolute_transformation = "imag"
     if envelope_after_reconstruction:
@@ -120,10 +129,8 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
         settings[ReconAttributeTags.RECONSTRUCTION_ALGORITHM]
     ]
 
-    # Whether to do universal backprojection.
-    ubp = settings.get("UBP", False)
     # needed to align ithera recons with PATATO BP
-    ithera_options = {
+    options |= {
         argument: settings[tag]
         for argument, tag in (
             (
@@ -143,10 +150,8 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
         hilbert=do_hilbert_transform,
         lp_filter=filter_lowpass,
         hp_filter=filter_highpass,
-        filter_window_size=window_size,
         absolute=absolute_transformation,
-        universal_backprojection=ubp,
-        **ithera_options,
+        **options,
     )
     step_2 = reconstruction_algorithm(
         **grid,
@@ -157,9 +162,7 @@ def read_reconstruction_preset(json_path: Union[str, dict]):
     return step_1
 
 
-def read_unmixing_preset(
-    json_path: Union[str, dict], example_data: Optional[PAData], **kwargs
-):
+def read_unmixing_preset(json_path: str | dict, example_data: PAData | None, **kwargs):
     """
     Load and parse the unmixing preset from the specified JSON file or dictionary.
 
@@ -177,7 +180,7 @@ def read_unmixing_preset(
         The parsed unmixing preset as a pipeline element.
     """
     # Load json
-    if type(json_path) == str:
+    if isinstance(json_path, str):
         with open(json_path) as json_file:
             settings = json.load(json_file)
     else:

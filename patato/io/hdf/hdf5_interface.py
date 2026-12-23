@@ -3,24 +3,26 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Optional, Sequence
 import ast
-import itertools
+import json
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
+
 import h5py
 import numpy as np
+
 from ...core.image_structures.image_structure_types import IMAGE_DATA_TYPES
 from ...core.image_structures.pa_time_data import PATimeSeries
 from ...io.attribute_tags import (
-    HDF5Tags,
-    ROITags,
-    AxisNameTags,
     _AXIS1_HDF5ATTR_MAP,
+    AxisNameTags,
+    HDF5Tags,
     IPASCTags,
+    ROITags,
     UnmixingAttributeTags,
 )
-from ...io.hdf.fileimporter import WriterInterface, ReaderInterface
+from ...io.hdf.fileimporter import ReaderInterface, WriterInterface
 from ...utils.rois.roi_type import ROI
-import json
 
 if TYPE_CHECKING:
     import numpy as np
@@ -81,9 +83,9 @@ def renumber_group(dataset: h5py.Group) -> None:
     dataset : h5py.Group
     """
     # Clean up old group:
-    original_names = sorted(list(dataset.keys()), key=int)
+    original_names = sorted(dataset.keys(), key=int)
     new_names = [str(x) for x in range(len(original_names))]
-    for old, new in zip(original_names, new_names):
+    for old, new in zip(original_names, new_names, strict=False):
         dataset.move(old, new)
 
 
@@ -138,17 +140,19 @@ class HDF5Writer(WriterInterface):
         pass
 
     def __init__(self, file):
-        super().__init__()
-        if isinstance(file, h5py.File):
-            self.file = file
-            self._own_file = False  # dont close if passed externally
-        else:
-            self.file = h5py.File(file, "a")
-            self._own_file = True
+        WriterInterface.__init__(self)
+        # Files that were passed in already open are left for the caller to close
+        self._owns_file = not isinstance(file, h5py.File)
+        self.file = h5py.File(file, "a") if self._owns_file else file
         self.overwrite = False  # TODO: implement this.
 
+    def close(self):
+        if self._owns_file:
+            self.file.close()
+
     def set_scan_datetime(self, datetime):
-        if not isinstance(datetime, float):
+        # Readers return nan, None or 0 if the scan has no date
+        if datetime is not None and not isinstance(datetime, (int, float)):
             self.file.attrs[HDF5Tags.DATE] = str(datetime)
 
     def set_clinical_metadata(self, metadata):
@@ -166,7 +170,7 @@ class HDF5Writer(WriterInterface):
         self.file.attrs[HDF5Tags.ACQUISITION_DELAY] = float(delay)
 
     def set_pa_data(self, raw_data):
-        if type(raw_data) == PATimeSeries:
+        if isinstance(raw_data, PATimeSeries):
             raw_data = raw_data.raw_data
         if raw_data is None:
             return
@@ -184,7 +188,7 @@ class HDF5Writer(WriterInterface):
         self.file.attrs[HDF5Tags.SCAN_NAME] = scan_name
         self.file[HDF5Tags.RAW_DATA].attrs[HDF5Tags.SCAN_NAME] = scan_name
 
-    def set_temperature(self, temperature: "np.ndarray"):
+    def set_temperature(self, temperature: np.ndarray):
         self.file.create_dataset(
             HDF5Tags.TEMPERATURE, data=temperature, compression="gzip"
         )
@@ -208,7 +212,7 @@ class HDF5Writer(WriterInterface):
         )
 
     def set_scan_times(self, scan_times):
-        # Store in 100 ns ticks (backwards compatibility)
+        # Readers return seconds, the file stores 100 ns ticks
         self.file.create_dataset(
             HDF5Tags.TIMESTAMP, data=scan_times * 1e7, compression="gzip"
         )
@@ -241,21 +245,19 @@ class HDF5Writer(WriterInterface):
         subgroup = grp.require_group(
             image_data.get_hdf5_sub_name()
         )  # E.g. reconstruction method or something
-        # E.g. "0" + "E". The first free index, not len(subgroup): once a dataset was
-        # deleted, len() names one that still exists.
-        name = next(
-            f"{i}{image_data.algorithm_id}"
-            for i in itertools.count()
-            if f"{i}{image_data.algorithm_id}" not in subgroup
-        )
+        number = len(subgroup)
+        # Still in use if another image was deleted before
+        while f"{number}{image_data.algorithm_id}" in subgroup:
+            number += 1
+        name = f"{number}{image_data.algorithm_id}"  # E.g. "0" + "E"
         dataset = subgroup.create_dataset(name, data=image_data.raw_data)
 
         # Copy attributes
         for a in image_data.attributes:
-            if type(image_data.attributes[a]) == dict:
+            if isinstance(image_data.attributes[a], dict):
                 for b in image_data.attributes[a]:
                     attr = image_data.attributes[a][b]
-                    if type(attr) == str:
+                    if isinstance(attr, str):
                         attr = bytes(attr, "utf-8")
                     try:
                         dataset.attrs[b] = attr
@@ -263,7 +265,7 @@ class HDF5Writer(WriterInterface):
                         dataset.attrs[b] = json.dumps(attr)
             else:
                 attr = image_data.attributes[a]
-                if type(attr) == str:
+                if isinstance(attr, str):
                     attr = bytes(attr, "utf-8")
                 from numpy import nan, ndarray
 
@@ -345,7 +347,7 @@ class HDF5Writer(WriterInterface):
         dataset.attrs[ROITags.GENERATED_ROI] = generated
 
     def rename_roi(self, old_name, new_name, new_position):
-        if type(old_name) == str:
+        if isinstance(old_name, str):
             old_name = tuple(old_name.split("/"))
         roi_dataset = self.file[HDF5Tags.REGIONS_OF_INTEREST]
         roi_attrs = roi_dataset["/".join(old_name)].attrs
@@ -382,7 +384,7 @@ class HDF5Writer(WriterInterface):
                         self.file[HDF5Tags.REGIONS_OF_INTEREST][name_position]
                     )
 
-    def delete_recons(self, name=None, recon_groups: Optional[Sequence[str]] = None):
+    def delete_recons(self, name=None, recon_groups: Sequence[str] | None = None):
         """
         Delete some reconstructions.
 
@@ -430,10 +432,6 @@ class HDF5Writer(WriterInterface):
         ]:
             if group in self.file:
                 del self.file[group]
-
-    def close(self):
-        if self._own_file:
-            self.file.close()
 
 
 class HDF5Reader(ReaderInterface):
@@ -492,20 +490,24 @@ class HDF5Reader(ReaderInterface):
             np.isclose(match_frames[:, 0], dataset.attrs.get(frame_type, 1.0))
         )
 
-    def __init__(self, file):
-        super().__init__()
-        if isinstance(file, h5py.File):
-            self.file = file
-            self._own_file = False  # dont close if passed externally
-        else:
-            self.file = h5py.File(file, "r")
-            self._own_file = True
+    def __init__(self, file, mode="r"):
+        ReaderInterface.__init__(self)
+        # Files that were passed in already open are left for the caller to close
+        self._owns_file = not isinstance(file, h5py.File)
+        self.file = h5py.File(file, mode) if self._owns_file else file
+
+    def close(self):
+        if self._owns_file:
+            self.file.close()
 
     def get_scan_datetime(self):
         import dateutil.parser
 
         try:
-            if type(self.file.attrs[HDF5Tags.DATE]) == str:
+            # Older versions saved a missing date as "None"
+            if self.file.attrs[HDF5Tags.DATE] == "None":
+                return np.nan
+            if isinstance(self.file.attrs[HDF5Tags.DATE], str):
                 return dateutil.parser.isoparse(self.file.attrs[HDF5Tags.DATE])
             else:
                 return self.file.attrs[HDF5Tags.DATE]
@@ -532,11 +534,11 @@ class HDF5Reader(ReaderInterface):
             value = value.decode()
         return json.loads(value)
 
-    def get_acquisition_start_frame(self) -> "int | None":
+    def get_acquisition_start_frame(self) -> int | None:
         value = self.file.attrs.get(HDF5Tags.ACQUISITION_START_FRAME)
         return None if value is None else int(value)
 
-    def get_acquisition_delay(self) -> "float | None":
+    def get_acquisition_delay(self) -> float | None:
         value = self.file.attrs.get(HDF5Tags.ACQUISITION_DELAY)
         return None if value is None else float(value)
 
@@ -615,8 +617,3 @@ class HDF5Reader(ReaderInterface):
 
     def _get_segmentation(self):
         return self.file.get(HDF5Tags.SEGMENTATION, None)
-
-    def close(self):
-        if self._own_file:
-            self.file.close()
-

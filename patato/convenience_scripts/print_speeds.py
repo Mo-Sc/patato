@@ -6,6 +6,7 @@ import glob
 from os.path import join, split
 
 import h5py
+
 from ..utils import sort_key
 
 
@@ -59,6 +60,7 @@ def main():
 
     print(
         tabulate(
-            zip(fnames, names, cs), headers=["File Name", "Scan Name", "Speed of Sound"]
+            zip(fnames, names, cs, strict=False),
+            headers=["File Name", "Scan Name", "Speed of Sound"],
         )
     )

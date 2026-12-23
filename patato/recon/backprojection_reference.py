@@ -1,7 +1,7 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -53,10 +53,10 @@ class ReferenceBackprojection(ReconstructionAlgorithm):
         # Reshape frames so that we can loop through to reconstruct
         original_shape = time_series.shape[:-2]
         frames = int(np.prod(original_shape))
-        signal = time_series.reshape((frames,) + time_series.shape[-2:])
+        signal = time_series.reshape((frames, *time_series.shape[-2:]))
         # The field of view spans the outer pixel edges, as in iThera's own images:
         # spacing fov / n, pixel centres half a pixel inside (full_recon centres the grid).
-        dx, dy, dz = (f / n for f, n in zip(field_of_view, n_pixels))
+        dx, dy, dz = (f / n for f, n in zip(field_of_view, n_pixels, strict=False))
 
         recon_all = jax.vmap(full_recon, in_axes=(0,) + (None,) * 8, out_axes=0)
 

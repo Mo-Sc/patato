@@ -1,8 +1,8 @@
 import json
-from pathlib import Path
-import re
 import math
+import re
 from abc import ABC, abstractmethod
+from pathlib import Path
 
 import numpy as np
 
@@ -80,10 +80,10 @@ class IROIShape(ABC):
     def extract_roi_coords(roi_string: str) -> list:
         """
         Extract the (x, y) coordinates from the pos or size string.
-        Newer ilabs writes "Point(x, y)", older versions "PyQt5.QtGui.QVector3D(x, y, z)"
+        Depending on the ilabs version, there is also a z coordinate.
         """
-        roi_coords = re.search(r"\((.*?)\)", roi_string).group(1).split(",")
-        return [float(c.strip()) for c in roi_coords[:2]]
+        roi_coords = re.findall(r"\((.*?)\)", roi_string)[0].split(",")
+        return [float(c) for c in roi_coords[:2]]
 
     @property
     def type(self) -> str:
@@ -322,7 +322,7 @@ class IAnnotation:
         Load the iannotation or iROI file and parse the data.
         """
 
-        with open(self._file_path, "r") as json_file:
+        with open(self._file_path) as json_file:
             data = json.load(json_file)
 
         if data.get("__classname") == "iROIListWrapper":

@@ -1,6 +1,7 @@
 import numpy as np
 import pacfish as pf
 
+from ..attribute_tags import IPASCTags
 from .metadata_mapping import build_ipasc_metadata
 
 
@@ -14,6 +15,15 @@ class PatatoAdapterToIPASCFormat(pf.BaseAdapter):
     def __init__(self, reader):
         self.reader = reader
         self.acquisition, self.device = build_ipasc_metadata(reader)
+        if IPASCTags.CORRECTION_FACTOR in self.acquisition:
+            self.acquisition[IPASCTags.EXPORT_CORRECTION_FACTOR] = self.acquisition.pop(
+                IPASCTags.CORRECTION_FACTOR
+            )
+        # IPASC only has a frequency response, without it the scan could not be
+        # reconstructed the same way after reading it back
+        irf = reader.get_impulse_response()
+        if irf is not None:
+            self.acquisition[IPASCTags.EXPORT_IMPULSE_RESPONSE] = np.asarray(irf)
         super().__init__()
         # pacfish only queries the standard tag list, so anything left over is a custom
         # parameter and has to be added by hand.

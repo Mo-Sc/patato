@@ -9,8 +9,6 @@ This module provides miscellaneous functions and classes that are useful for PAT
 They are largely independent of the other modules and minimally documented.
 """
 
-from typing import Optional
-
 import numpy as np
 import pandas as pd
 
@@ -131,7 +129,7 @@ def process_scan_name(template: str, scan_name: str) -> dict:
     try:
         d = p.match(scan_name).groupdict()
         for k, v in d.items():
-            if type(v) == str:
+            if isinstance(v, str):
                 d[k] = v.upper()
         return d
     except AttributeError:
@@ -149,7 +147,7 @@ def extract_data_tables(
     analyse_rois: list,
     metrics=None,
     start_days=None,
-    group_info: Optional[dict] = None,
+    group_info: dict | None = None,
     reconstruction_name=None,
     analyse_scan_types=None,
     just_summary=True,

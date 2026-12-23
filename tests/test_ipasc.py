@@ -23,7 +23,8 @@ OVERALL_GAIN = 2.0
 
 def _write_synthetic_ipasc_file(path):
     import pacfish as pf
-    from pacfish import MetaDatum, MetadataAcquisitionTags as Tags
+    from pacfish import MetadataAcquisitionTags as Tags
+    from pacfish import MetaDatum
 
     class SyntheticAdapter(pf.BaseAdapter):
         def generate_binary_data(self):
@@ -74,14 +75,20 @@ class TestIPASCRead(unittest.TestCase):
         self.assertIsNone(pa_data.scan_writer)  # no PATATO writer backs an IPASC file
 
         # IPASC stores [detectors, samples, wavelengths, frames].
-        self.assertEqual(pa_data.get_time_series().shape, (N_FRAME, N_WL, N_DET, N_SAMP))
+        self.assertEqual(
+            pa_data.get_time_series().shape, (N_FRAME, N_WL, N_DET, N_SAMP)
+        )
         self.assertEqual(pa_data.get_n_samples(), N_SAMP)
         # Metres to nanometres, kelvin to Celsius.
         np.testing.assert_allclose(pa_data.get_wavelengths(), [700.0, 800.0, 900.0])
-        np.testing.assert_allclose(np.asarray(reader.get_temperature()), 25.0, atol=1e-9)
+        np.testing.assert_allclose(
+            np.asarray(reader.get_temperature()), 25.0, atol=1e-9
+        )
         self.assertEqual(pa_data.get_sampling_frequency(), SAMPLING_RATE_HZ)
         self.assertEqual(pa_data.get_speed_of_sound(), SPEED_OF_SOUND)
-        np.testing.assert_allclose(np.asarray(reader.get_correction_factor()), OVERALL_GAIN)
+        np.testing.assert_allclose(
+            np.asarray(reader.get_correction_factor()), OVERALL_GAIN
+        )
 
         # A file recording no gain falls back to ones. NaN would propagate through the
         # energy correction into every reconstructed pixel.
@@ -112,7 +119,9 @@ class TestIPASCExport(unittest.TestCase):
             for datum in MetadataAcquisitionTags.TAGS
             if datum.mandatory and datum.tag not in data.meta_data_acquisition
         ]
-        self.assertEqual(missing, [], f"missing minimal acquisition metadata: {missing}")
+        self.assertEqual(
+            missing, [], f"missing minimal acquisition metadata: {missing}"
+        )
         np.testing.assert_array_equal(
             data.get_sizes(), np.shape(data.binary_time_series_data)
         )
@@ -157,11 +166,11 @@ class TestIPASCExport(unittest.TestCase):
 
         data = pf.load_data(str(self.out))
         for datum in (
-            Tags.SCANNING_METHOD,          # a property of the hardware
-            Tags.MEASUREMENTS_PER_IMAGE,   # follows from the scanning method
+            Tags.SCANNING_METHOD,  # a property of the hardware
+            Tags.MEASUREMENTS_PER_IMAGE,  # follows from the scanning method
             Tags.ACOUSTIC_COUPLING_AGENT,  # a property of the setup
             Tags.MEASUREMENT_SPATIAL_POSES,  # IPASC does not define the component order
-            Tags.MEASUREMENT_TIMESTAMPS,   # this fixture records no UTC offset
+            Tags.MEASUREMENT_TIMESTAMPS,  # this fixture records no UTC offset
         ):
             self.assertNotIn(datum.tag, data.meta_data_acquisition)
 

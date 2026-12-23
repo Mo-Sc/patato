@@ -9,7 +9,6 @@ from ...io.attribute_tags import ROITags
 from ...utils.mask_operations import generate_mask
 
 if TYPE_CHECKING:
-    from typing import Dict
     from ...core.image_structures.image_sequence import ImageSequence
 
 
@@ -20,7 +19,7 @@ class ROI:
         return self.get_polygon().area
 
     def get_polygon(self):
-        from shapely.geometry import Polygon, MultiPolygon
+        from shapely.geometry import MultiPolygon, Polygon
         from shapely.validation import make_valid
 
         if type(self.points) in [Polygon, MultiPolygon]:
@@ -32,7 +31,7 @@ class ROI:
             return make_valid(Polygon(self.points))
 
     @property
-    def attributes(self) -> "Dict":
+    def attributes(self) -> "dict":
         output = {
             ROITags.Z_POSITION: self.z,
             ROITags.RUN: self.run,
@@ -76,7 +75,7 @@ class ROI:
         self.generated = generated
         self.ax0_index = np.asarray(
             [] if ax0_index is None else ax0_index, dtype=int
-        ).reshape(-1) # Keep frame indices 1D integer arrays for indexing.
+        ).reshape(-1)  # Keep frame indices 1D integer arrays for indexing.
         self.shape_type = shape_type
         self.roi_group_id = roi_group_id
         self.roi_id = roi_id
@@ -167,8 +166,9 @@ class ROI:
             return mask, ret_image, selection
 
     def plot(self, ax=None, **kwargs):
-        from ..roi_operations import REGION_COLOUR_MAP, close_loop
         import matplotlib.pyplot as plt
+
+        from ..roi_operations import REGION_COLOUR_MAP, close_loop
 
         if ax is None:
             ax = plt.gca()

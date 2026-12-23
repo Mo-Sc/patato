@@ -1,8 +1,6 @@
 #  License: MIT
 """Time-series filter shared by the JAX, numpy and GPU preprocessors"""
 
-from typing import Optional
-
 import numpy as np
 from scipy.signal import firwin
 from scipy.signal import hilbert as analytic_signal
@@ -35,14 +33,14 @@ def make_filter(
     fs: float,
     irf: Array,
     hilbert: bool,
-    lp_filter: Optional[float],
-    hp_filter: Optional[float],
+    lp_filter: float | None,
+    hp_filter: float | None,
     rise: float = 0.2,
     n_filter: int = 1024,
-    window: Optional[str] = None,
+    window: str | None = None,
     delay: float = 0.0,
     irf_time_zero: str = "centre",
-    fir_taps: Optional[int] = None,
+    fir_taps: int | None = None,
     invert_polarity: bool = False,
 ):
     """

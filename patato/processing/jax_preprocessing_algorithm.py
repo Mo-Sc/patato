@@ -2,17 +2,17 @@
 #  License: MIT
 
 from functools import partial
-from typing import Union, Tuple, Optional, Dict
 
 import numpy as np
+
 from patato.io.attribute_tags import PreprocessingAttributeTags
 
 from .filters import acquisition_delay, check_irf_time_zero, make_filter
 from .processing_algorithm import TimeSeriesProcessingAlgorithm
 
 try:
-    import jax.numpy as jnp
     import jax
+    import jax.numpy as jnp
 except ImportError:
     jnp = None
     jax = None
@@ -29,7 +29,7 @@ Array = np.typing.NDArray
 def subtract_mean(time_series):
     # A function to subtract the mean from a time series
     return time_series - jnp.mean(time_series, axis=-1).reshape(
-        time_series.shape[:-1] + (1,)
+        (*time_series.shape[:-1], 1)
     )
 
 
@@ -67,7 +67,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
     """Preprocesses MSOT time series data. Uses JAX in the background."""
 
     @staticmethod
-    def get_algorithm_name() -> Union[str, None]:
+    def get_algorithm_name() -> str | None:
         """
         Get the name of the algorithm.
 
@@ -78,7 +78,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         return "Standard Preprocessor"
 
     @staticmethod
-    def get_hdf5_group_name() -> Union[str, None]:
+    def get_hdf5_group_name() -> str | None:
         """
         Return the name of the group in the HDF5 file.
 
@@ -95,15 +95,15 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         detector_factor: int = 2,
         irf: bool = True,
         hilbert: bool = True,
-        lp_filter: Optional[float] = None,
-        hp_filter: Optional[float] = None,
+        lp_filter: float | None = None,
+        hp_filter: float | None = None,
         filter_window_size: int = 1024,
-        window: Optional[str] = None,
-        absolute: Optional[str] = None,
+        window: str | None = None,
+        absolute: str | None = None,
         universal_backprojection=False,
         acquisition_delay_correction: bool = False,
         irf_time_zero: str = "centre",
-        fir_taps: Optional[int] = None,
+        fir_taps: int | None = None,
         invert_polarity: bool = False,
     ):
         # Initialise the preprocessor
@@ -176,7 +176,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
         tuple of Array, Array
         """
         shape = time_series.shape
-        time_series = jnp.array(time_series.reshape((-1,) + shape[-2:]))
+        time_series = jnp.array(time_series.reshape((-1, *shape[-2:])))
         detectors = jnp.array(detectors)
 
         # Subtract mean
@@ -228,13 +228,13 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
             )
             time_series /= overall_correction_factor[extend]
         else:
-            warnings.warn("No energy correction factor applied.")
+            warnings.warn("No energy correction factor applied.", stacklevel=2)
 
         return time_series, detectors
 
     def run(
         self, time_series, pa_data=None, irf=None, detectors=None, **kwargs
-    ) -> Tuple[PATimeSeries, Dict, Optional[list]]:
+    ) -> tuple[PATimeSeries, dict, list | None]:
         """
         Run the preprocessing step on a given time series and detectors. This allows batch processing,
         e.g. if the data doesn't fit into memory.
@@ -278,7 +278,7 @@ class PreProcessor(TimeSeriesProcessingAlgorithm):
             new_timeseries = []
             ts_raw = time_series.raw_data
             shape = ts_raw.shape
-            ts_raw = ts_raw.reshape((-1,) + shape[-2:])
+            ts_raw = ts_raw.reshape((-1, *shape[-2:]))
             for i in range(0, ts_raw.shape[0], PAT_MAXIMUM_BATCH_SIZE):
                 if overall_correction_factor is not None:
                     overall_correction_factor_sliced = (

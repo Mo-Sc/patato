@@ -1,13 +1,14 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
-from ..reconstruction_algorithm import ReconstructionAlgorithm
 
 # Add a loading bar
 from tqdm.auto import tqdm
+
+from ..reconstruction_algorithm import ReconstructionAlgorithm
 
 
 class SlowBackprojection(ReconstructionAlgorithm):
@@ -54,7 +55,7 @@ class SlowBackprojection(ReconstructionAlgorithm):
         # Reshape frames so that we can loop through to reconstruct
         original_shape = time_series.shape[:-2]
         frames = int(np.prod(original_shape))
-        signal = time_series.reshape((frames,) + time_series.shape[-2:])
+        signal = time_series.reshape((frames, *time_series.shape[-2:]))
 
         # pixel centres, with the field of view spanning the outer pixel edges
         xs, ys, zs = [
@@ -67,7 +68,7 @@ class SlowBackprojection(ReconstructionAlgorithm):
 
         # Note that the reconstructions are stored in memory in the order z, y, x (i.e. the x axis is the fastest
         # changing in memory)
-        output = np.zeros((frames,) + tuple(n_pixels)[::-1])
+        output = np.zeros((frames, *tuple(n_pixels)[::-1]))
 
         for n_frame in tqdm(range(frames), desc="Looping through frames", position=0):
             for n_detector in tqdm(

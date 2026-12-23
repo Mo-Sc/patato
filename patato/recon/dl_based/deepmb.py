@@ -1,4 +1,4 @@
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
 
@@ -137,7 +137,6 @@ class DeepMBReconstruction(ReconstructionAlgorithm):
         outputs = []
 
         for sinogram in signal:
-
             inputs = {
                 "sinogram": np.asarray(sinogram, dtype=np.float32),
                 "speed_of_sound": np.asarray(speed_of_sound, dtype=np.float32),

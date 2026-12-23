@@ -6,9 +6,8 @@ from importlib.util import find_spec
 
 import numpy as np
 
-from patato import PreProcessor, PAData
+from patato import PAData, PreProcessor
 from patato.core.image_structures.pa_time_data import PATimeSeries
-
 from patato.processing.gpu_preprocessing_algorithm import GPUMSOTPreProcessor
 from patato.processing.preprocessing_algorithm import NumpyPreProcessor
 
@@ -39,8 +38,8 @@ class TestPreprocessing(unittest.TestCase):
         self.assertIsInstance(new_t, PATimeSeries)
         self.assertEqual(
             new_t.shape,
-            start_time_series.shape[:-2]
-            + (
+            (
+                *start_time_series.shape[:-2],
                 start_time_series.shape[-2] * detector_factor,
                 start_time_series.shape[-1] * time_factor,
             ),

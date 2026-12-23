@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from typing import Union, TYPE_CHECKING, Tuple, Optional
+from typing import TYPE_CHECKING
 
 from .processing_algorithm import ProcessingResult, TimeSeriesProcessingAlgorithm
 
@@ -18,11 +18,13 @@ try:
 except ImportError:
     cp = None
 
+import logging
+import time
+
+from patato.unmixing.spectra import SPECTRA_NAMES
+
 from ..io.attribute_tags import PreprocessingAttributeTags
 from .filters import acquisition_delay, check_irf_time_zero, make_filter
-import time
-from patato.unmixing.spectra import SPECTRA_NAMES
-import logging
 
 
 class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
@@ -31,7 +33,7 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
         return "GPU Standard Preprocessor"
 
     @staticmethod
-    def get_hdf5_group_name() -> Union[str, None]:
+    def get_hdf5_group_name() -> str | None:
         return None
 
     def __init__(
@@ -42,15 +44,15 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
         hilbert=True,
         lp_filter=None,
         hp_filter=None,
-        filter_window_size=1024,
-        window: Union[str, None] = None,
-        absolute: Union[bool, str] = None,
+        filter_window_size=512,
+        window: str | None = "hann",
+        absolute: bool | str | None = None,
         couplant_correction=None,
         couplant_path_length=0,
         universal_backprojection=False,
         acquisition_delay_correction: bool = False,
         irf_time_zero: str = "centre",
-        fir_taps: Optional[int] = None,
+        fir_taps: int | None = None,
         invert_polarity: bool = False,
     ):
         super().__init__()
@@ -84,7 +86,7 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
         irf=None,
         detectors=None,
         **kwargs,
-    ) -> Tuple["PATimeSeries", dict, Optional[ProcessingResult]]:
+    ) -> tuple[PATimeSeries, dict, ProcessingResult | None]:
         if irf is None:
             irf = pa_data.get_impulse_response()
         if detectors is None:
@@ -127,31 +129,33 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
             if a not in new_time_series.attributes:
                 new_time_series.attributes[a] = time_series.attributes[a]
 
-        new_time_series.attributes[
-            PreprocessingAttributeTags.IMPULSE_RESPONSE
-        ] = self.irf_correct
-        new_time_series.attributes[
-            PreprocessingAttributeTags.PROCESSING_ALGORITHM
-        ] = self.get_algorithm_name()
-        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.n_filter
+        new_time_series.attributes[PreprocessingAttributeTags.IMPULSE_RESPONSE] = (
+            self.irf_correct
+        )
+        new_time_series.attributes[PreprocessingAttributeTags.PROCESSING_ALGORITHM] = (
+            self.get_algorithm_name()
+        )
+        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = (
+            self.n_filter
+        )
         new_time_series.attributes[PreprocessingAttributeTags.ENVELOPE_DETECTION] = (
             self.absolute == "abs"
         )
-        new_time_series.attributes[
-            PreprocessingAttributeTags.HILBERT_TRANSFORM
-        ] = self.hilbert
+        new_time_series.attributes[PreprocessingAttributeTags.HILBERT_TRANSFORM] = (
+            self.hilbert
+        )
         new_time_series.attributes[
             PreprocessingAttributeTags.DETECTOR_INTERPOLATION
         ] = self.detector_factor
-        new_time_series.attributes[
-            PreprocessingAttributeTags.TIME_INTERPOLATION
-        ] = self.time_factor
-        new_time_series.attributes[
-            PreprocessingAttributeTags.LOW_PASS_FILTER
-        ] = self.lp_filter
-        new_time_series.attributes[
-            PreprocessingAttributeTags.HIGH_PASS_FILTER
-        ] = self.hp_filter
+        new_time_series.attributes[PreprocessingAttributeTags.TIME_INTERPOLATION] = (
+            self.time_factor
+        )
+        new_time_series.attributes[PreprocessingAttributeTags.LOW_PASS_FILTER] = (
+            self.lp_filter
+        )
+        new_time_series.attributes[PreprocessingAttributeTags.HIGH_PASS_FILTER] = (
+            self.hp_filter
+        )
         new_time_series.attributes["CorrectionFactorApplied"] = (
             overall_correction_factor is not None
         )
@@ -181,10 +185,10 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
         detectors,
         overall_correction_factor,
         **kwargs,
-    ) -> Tuple[PATimeSeries, dict]:
+    ) -> tuple[PATimeSeries, dict]:
         new_parameters = {}
 
-        # Work on a copy: the caller's time series stays as it was
+        # Subtract mean
         time_series = time_series.copy()
         extend = (slice(None, None),) * (time_series.raw_data.ndim - 1) + (None,)
 
@@ -242,7 +246,7 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
 
     def interpolate(
         self, time_series: PATimeSeries, detectors, exact_ratios=True
-    ) -> Tuple[PATimeSeries, dict]:
+    ) -> tuple[PATimeSeries, dict]:
         # Interpolate the data in the time and detector domains.
         # Interpolate in the detector domain
         if self.time_factor == 1 and self.detector_factor == 1:
@@ -273,7 +277,7 @@ class GPUMSOTPreProcessor(TimeSeriesProcessingAlgorithm):
             )
 
         new_signal = cp.zeros(
-            signal.shape[:-2] + (new_detector_ind.shape[0], new_samp_ind.shape[0]),
+            (*signal.shape[:-2], new_detector_ind.shape[0], new_samp_ind.shape[0]),
             dtype=signal.dtype,
         )
         t = time.time()

@@ -1,11 +1,11 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from typing import Sequence
+from collections.abc import Sequence
 
 import numpy as np
-from scipy.special import hankel1
 from scipy.interpolate import RectBivariateSpline
+from scipy.special import hankel1
 
 from .reconstruction_algorithm import ReconstructionAlgorithm
 
@@ -108,7 +108,7 @@ class FFTReconstruction(ReconstructionAlgorithm):
         """
         shape = time_series.shape[:-2]
         time_series = time_series.reshape(
-            (int(np.prod(shape)),) + time_series.shape[-2:]
+            (int(np.prod(shape)), *time_series.shape[-2:])
         )
         output = []
         self.hankels = None
@@ -219,7 +219,6 @@ class FFTReconstruction(ReconstructionAlgorithm):
         )
 
         nt = raw_timeseries_data.shape[-1]
-        ndet = raw_timeseries_data.shape[-2]
 
         # 1. Crop the time series to exclude early and late bits.
         early_cut = (np.sqrt(2) * image_width / 2) / (c / fs) - 50

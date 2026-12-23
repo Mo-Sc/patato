@@ -2,21 +2,19 @@
 #  License: MIT
 
 import glob
+import warnings
 import xml.dom.minidom
-from os.path import split, join, exists
+from os.path import exists, join, split
 
 import numpy as np
 
-from ..attribute_tags import ReconAttributeTags
 from ...core.image_structures.reconstruction_image import Reconstruction
+from ...core.image_structures.ultrasound_image import Ultrasound
+from ...utils.rois.roi_type import ROI
+from ..attribute_tags import ReconAttributeTags
 from ..hdf.fileimporter import ReaderInterface
 from ..ithera import load_ithera_irf
 from ..ithera.iannotation import IAnnotation
-from ...utils.rois.roi_type import ROI
-
-import warnings
-
-from ...core.image_structures.ultrasound_image import Ultrasound
 
 
 def xml_to_dict(x):
@@ -38,17 +36,19 @@ def xml_to_dict(x):
                     else (
                         float(y)
                         if y.replace(".", "").isnumeric()
-                        else y == "true" if y in ["true", "false"] else y
+                        else y == "true"
+                        if y in ["true", "false"]
+                        else y
                     )
                 )
             )
             for y in v
         ]
-        if type(v[0]) == tuple and all([y == v[0][0] for y, _ in v]):
+        if isinstance(v[0], tuple) and all(y == v[0][0] for y, _ in v):
             v = [y for _, y in v]
-        elif type(v[0]) == tuple:
+        elif isinstance(v[0], tuple):
             v = dict(v)
-        if type(v) == list and len(v) == 1:
+        if isinstance(v, list) and len(v) == 1:
             v = v[0]
         return x.nodeName, v
 
@@ -84,7 +84,6 @@ class iTheraMSOT(ReaderInterface):
         annotations = [annotation for f in files for annotation in IAnnotation(f)]
 
         for i, annotation in enumerate(annotations):
-
             # Note: ilabs viewer numbers sweeps from AcquisitionStartFrame on and hides the
             # pre-record frames before it, so its displayed sweep number differs.
             # iROI ROIs have no sweep and stay frame-less: NaN, since a position would
@@ -97,7 +96,6 @@ class iTheraMSOT(ReaderInterface):
                 repetition = self._get_repetition_numbers()[frames[0], 0]
 
             for roi_number, roi in enumerate(annotation["ROIs"]):
-
                 roi_class = annotation["Classname"]
                 position = str(i)
 
@@ -133,7 +131,7 @@ class iTheraMSOT(ReaderInterface):
         except IndexError:
             return {}
         reconstructions = []
-        rec_list = f[1] if type(f[1]) == list else [f[1]]
+        rec_list = f[1] if isinstance(f[1], list) else [f[1]]
 
         for r in rec_list:
             if r is None:
@@ -163,20 +161,13 @@ class iTheraMSOT(ReaderInterface):
             try:
                 recon = np.memmap(file, dtype=dtype)[
                     : self.nframes * self.nwavelengths * ns[0] * ns[1] * ns[2]
-                ].reshape(
-                    (
-                        self.nframes,
-                        self.nwavelengths,
-                    )
-                    + tuple(ns)
-                )[
-                    slicer
-                ]
+                ].reshape((self.nframes, self.nwavelengths, *tuple(ns)))[slicer]
                 if transpose:
                     recon = np.swapaxes(recon, -1, -2)
             except ValueError:
                 warnings.warn(
-                    "Warning: unable to import iThera reconstruction. Skipping."
+                    "Warning: unable to import iThera reconstruction. Skipping.",
+                    stacklevel=2,
                 )
                 continue
             if "FIELD-OF-VIEW" in r:
@@ -199,13 +190,8 @@ class iTheraMSOT(ReaderInterface):
             pat_attributes["PREPROCESSING_ALGORITHM"] = (
                 "iThera " + attributes["SingalFilterType"]
             )
-            # The device reconstructs with the scan's speed of sound (base + the scan
-            # node's trim + water at the frame temperature) (TODO: verify)
             pat_attributes["speedofsound"] = self.get_speed_of_sound()
-            pat_attributes["Notes"] = (
-                "iThera Reconstruction, imported by PATATO. Speed of sound is the scan's "
-                "(base + trim + water at the frame temperature). "
-            )
+            pat_attributes["Notes"] = "iThera Reconstruction, imported by PATATO."
 
             rec = Reconstruction(
                 recon,
@@ -235,9 +221,7 @@ class iTheraMSOT(ReaderInterface):
         if im is not None:
             offset = self.scan_attrs["ultraSound-frame-offset"][:]
             offset[offset < 0] = 0
-
-            image = im[offset, :, :, :]
-
+            image = im[offset]
             attributes = {}
             attributes[ReconAttributeTags.X_NUMBER_OF_PIXELS] = image.shape[-1]
             attributes[ReconAttributeTags.Y_NUMBER_OF_PIXELS] = image.shape[-2]
@@ -245,7 +229,9 @@ class iTheraMSOT(ReaderInterface):
             attributes[ReconAttributeTags.X_FIELD_OF_VIEW] = fov[0]
             attributes[ReconAttributeTags.Y_FIELD_OF_VIEW] = fov[1]
             attributes[ReconAttributeTags.Z_FIELD_OF_VIEW] = fov[2]
-            attributes[ReconAttributeTags.RECONSTRUCTION_ALGORITHM] = "iThera Ultrasound"
+            attributes[ReconAttributeTags.RECONSTRUCTION_ALGORITHM] = (
+                "iThera Ultrasound"
+            )
 
             ultrasound_scans.append(
                 Ultrasound(
@@ -268,64 +254,32 @@ class iTheraMSOT(ReaderInterface):
             output["ultrasound"] = us_dict
         return output
 
-    def _get_software_version(self):
-        scan_node = self.xml_tree.getElementsByTagName("ScanNode")[0]
-        return scan_node.getElementsByTagName("SW_Version")[0].firstChild.nodeValue
-
-    def _compute_speed_of_sound(self, software_version, trim_speed_of_sound):
-        version = tuple(int(part) for part in software_version.split("."))
-
-        # Depending on the version, speed of sound is either fixed or computed from the temperature
-        major, minor, patch, build = version
-        if major != 1:
-            uses_temperature = major > 1
-        elif minor == 1:
-            uses_temperature = (patch, build) > (0, 24)
-        elif minor == 2:
-            uses_temperature = (patch, build) > (0, 2)
-        else:
-            uses_temperature = minor > 2
-        if not uses_temperature:
-            # Older iThera software reconstructs with a fixed Prodigy speed.
-            preset = self.xml_tree.getElementsByTagName("OAMPreset")[-1]
-            return float(
-                preset.getElementsByTagName("ProdigySV")[-1].firstChild.nodeValue
-            )
-
-        speed_of_sound_base = float(
-            self.xml_tree.getElementsByTagName("SPEED-OF-SOUND-BASE")[
-                0
-            ].firstChild.nodeValue
-        )
-        # for scalar patato API, use the temperature from the first recorded frame.
-        temperature = self.scan_elements["TEMPERATURE"].flat[0]
-
-        # SOS is calculated from 5th-order polynomial fit of SoS vs. temperature (FrameTemperature),
-        # plus a fixed base value (SpeedOfSoundBase) and a user trim offset (TrimSpeedOfSound)
-        speed_of_sound = (
-            speed_of_sound_base
-            + float(trim_speed_of_sound)
-            + 1.402385e3
-            + 5.038813 * temperature
-            - 5.799136e-2 * temperature**2
-            + 3.287156e-4 * temperature**3
-            - 1.398845e-6 * temperature**4
-            + 2.787860e-9 * temperature**5
-        )
-        return float(round(speed_of_sound))
-
     def get_speed_of_sound(self):
         """
-        speed of sound that was used internally by the device for US reconstruction.
-        Should be used for PA reconstruction for alignment with US images.
+        The speed of sound that the scanner used for its own images.
         """
+
+        def value(node, tag):
+            return node.getElementsByTagName(tag)[0].firstChild.nodeValue
+
+        if not self.xml_tree.getElementsByTagName("SPEED-OF-SOUND-BASE"):
+            return None
         scan_node = self.xml_tree.getElementsByTagName("ScanNode")[0]
-        trim_speed_of_sound = float(
-            scan_node.getElementsByTagName("TrimSpeedOfSound")[0].firstChild.nodeValue
+
+        version = tuple(int(x) for x in value(scan_node, "SW_Version").split("."))
+        if version <= (1, 1, 0, 24) or (1, 2) <= version <= (1, 2, 0, 2):
+            # Older software used a fixed speed of sound
+            preset = self.xml_tree.getElementsByTagName("OAMPreset")[-1]
+            return float(value(preset, "ProdigySV"))
+
+        # Speed of sound in water (Marczak 1997) at the temperature of the first frame
+        water = np.polynomial.polynomial.polyval(
+            self._get_temperature().flat[0],
+            [1402.385, 5.038813, -5.799136e-2, 3.287156e-4, -1.398845e-6, 2.787860e-9],
         )
-        return self._compute_speed_of_sound(
-            self._get_software_version(), trim_speed_of_sound
-        )
+        base = float(value(self.xml_tree, "SPEED-OF-SOUND-BASE"))
+        trim = float(value(scan_node, "TrimSpeedOfSound"))
+        return float(round(water + base + trim))
 
     def get_acquisition_delay(self) -> "float | None":
         """
@@ -442,7 +396,7 @@ class iTheraMSOT(ReaderInterface):
                     value = element_type(value)
                     output[element_tag][frame_idx] = value
                 else:
-                    if element_type == int:
+                    if element_type is int:
                         output[element_tag][frame_idx] = -1
                     else:
                         output[element_tag][frame_idx] = np.nan
@@ -495,7 +449,7 @@ class iTheraMSOT(ReaderInterface):
         )
 
     def _get_scan_times(self):
-        # Convert to seconds, iThera stores timestamps in 100 ns ticks.
+        # Recorded in 100 ns ticks
         return self.scan_attrs["timestamp"] * 1e-7
 
     def _get_temperature(self):
@@ -519,9 +473,9 @@ class iTheraMSOT(ReaderInterface):
         geometry = []
         frame_desc = self.xml_tree.getElementsByTagName("FRAME-DESC")[0]
         projection_xml = frame_desc.getElementsByTagName("PROJECTION")
-        for n, f in enumerate(projection_xml):
+        for _n, f in enumerate(projection_xml):
             geometry.append([])
-            for i, v in enumerate(f.getElementsByTagName("VALUE")):
+            for _i, v in enumerate(f.getElementsByTagName("VALUE")):
                 geometry[-1].append(float(v.firstChild.nodeValue))
         self.nprojections = len(geometry)
         geometry = np.array(geometry)
@@ -543,46 +497,38 @@ class iTheraMSOT(ReaderInterface):
         return np.array(coeffs), pathlength
 
     def _get_us_data(self):
-        # The raw array is C-contiguous, so shape is (Frames, Z, Y, X).
-        # The field of view is returned as (X, Y, Z), like for reconstructions.
         us_files = glob.glob(join(self.scan_folder, "*.us"))
         if len(us_files) > 0:
             us_nodes = self.xml_tree.getElementsByTagName("ULTRA-SOUND-FIELD-OF-VIEW")
             if len(us_nodes) > 0:
-                us_node = us_nodes[0]
-                us_pixel_counts = us_node.getElementsByTagName("PixelCount")[0]
-
-                # MEMORY ORDER: Read as (Z, Y, X)
-                us_shape = (
-                    int(us_pixel_counts.getElementsByTagName("Z")[0].firstChild.nodeValue),
-                    int(us_pixel_counts.getElementsByTagName("Y")[0].firstChild.nodeValue),
-                    int(us_pixel_counts.getElementsByTagName("X")[0].firstChild.nodeValue),
-                )
-
-                us_extents = us_node.getElementsByTagName("Extents")
-                
-                fov = (
-                    float(us_extents[0].getElementsByTagName("X")[0].firstChild.nodeValue),
-                    float(us_extents[0].getElementsByTagName("Y")[0].firstChild.nodeValue),
-                    float(us_extents[0].getElementsByTagName("Z")[0].firstChild.nodeValue),
-                )
+                pixel_count = us_nodes[0].getElementsByTagName("PixelCount")[0]
+                extents = us_nodes[0].getElementsByTagName("Extents")[0]
+                n_pixels, fov = [
+                    [
+                        float(node.getElementsByTagName(axis)[0].firstChild.nodeValue)
+                        for axis in "XYZ"
+                    ]
+                    for node in (pixel_count, extents)
+                ]
             else:
-                # Fallback if only single resolution is given
-                us_pixels = int(
-                    self.xml_tree.getElementsByTagName("ULTRA-SOUND-RESOLUTION")[0].firstChild.nodeValue
+                N = self.xml_tree.getElementsByTagName("ULTRA-SOUND-RESOLUTION")[
+                    0
+                ].firstChild.nodeValue
+                us_pixels = int(N)
+                fov = (
+                    float(
+                        self.xml_tree.getElementsByTagName("UltraSoundPixelSize")[
+                            0
+                        ].firstChild.nodeValue
+                    )
+                    * us_pixels
                 )
-
-                us_shape = (us_pixels, 1, us_pixels)
-
-                pixel_size = float(
-                    self.xml_tree.getElementsByTagName("UltraSoundPixelSize")[0].firstChild.nodeValue
-                )
-
-                fov_1d = pixel_size * us_pixels
-                fov = (fov_1d, 0.0, fov_1d)
-
+                n_pixels, fov = [us_pixels, 1, us_pixels], [fov, 0.0, fov]
             try:
-                us_data = np.memmap(us_files[0], mode="r", dtype=np.float32).reshape((-1, *us_shape))
+                # Stored as (frame, z, y, x)
+                us_data = np.memmap(us_files[0], mode="r", dtype=np.float32).reshape(
+                    [-1] + [int(n) for n in n_pixels[::-1]]
+                )
                 return us_data, fov
             except ValueError:
                 print(
@@ -591,7 +537,6 @@ class iTheraMSOT(ReaderInterface):
                 return None, {}
         else:
             return None, {}
-
 
     def get_device_info(self) -> dict:
         scan_node = self.xml_tree.getElementsByTagName("ScanNode")[0]

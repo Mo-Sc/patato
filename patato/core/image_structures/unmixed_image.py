@@ -3,14 +3,13 @@
 #  Copyright (c) Thomas Else 2023-25.
 #  License: MIT
 
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    import h5py
-    import numpy as np
+    pass
 
 from ...core.image_structures.image_sequence import ImageSequence
-from ...io.attribute_tags import HDF5Tags, AxisNameTags
+from ...io.attribute_tags import AxisNameTags, HDF5Tags
 
 
 class UnmixedData(ImageSequence):

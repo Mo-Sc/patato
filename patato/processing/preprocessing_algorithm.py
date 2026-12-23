@@ -3,23 +3,22 @@
 
 from __future__ import annotations
 
-from typing import Union, TYPE_CHECKING, Tuple, Optional
+from typing import TYPE_CHECKING
 
 import numpy as np
 
-from .processing_algorithm import TimeSeriesProcessingAlgorithm, ProcessingResult
+from .processing_algorithm import ProcessingResult, TimeSeriesProcessingAlgorithm
 
 if TYPE_CHECKING:
     from ..io.msot_data import PAData
 
-from ..core.image_structures.pa_time_data import PATimeSeries
-
 from scipy.fft import fft, ifft
 
+from patato.unmixing.spectra import SPECTRA_NAMES
+
+from ..core.image_structures.pa_time_data import PATimeSeries
 from ..io.attribute_tags import PreprocessingAttributeTags
 from .filters import acquisition_delay, check_irf_time_zero, make_filter
-
-from patato.unmixing.spectra import SPECTRA_NAMES
 
 
 class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
@@ -35,7 +34,7 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         return "CPU Standard Preprocessor"
 
     @staticmethod
-    def get_hdf5_group_name() -> Union[str, None]:
+    def get_hdf5_group_name() -> str | None:
         """
         Return the name of the group in the HDF5 file.
 
@@ -53,15 +52,15 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         hilbert=True,
         lp_filter=None,
         hp_filter=None,
-        filter_window_size=1024,
-        window: Union[str, None] = None,
-        absolute: Union[bool, str] = None,
+        filter_window_size=512,
+        window: str | None = "hann",
+        absolute: bool | str | None = None,
         couplant_correction=None,
         couplant_path_length=0,
         universal_backprojection=False,
         acquisition_delay_correction: bool = False,
         irf_time_zero: str = "centre",
-        fir_taps: Optional[int] = None,
+        fir_taps: int | None = None,
         invert_polarity: bool = False,
     ):
         super().__init__()
@@ -95,7 +94,7 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         irf=None,
         detectors=None,
         **kwargs,
-    ) -> Tuple["PATimeSeries", dict, Optional[ProcessingResult]]:
+    ) -> tuple[PATimeSeries, dict, ProcessingResult | None]:
         if irf is None:
             irf = pa_data.get_impulse_response()
         if detectors is None:
@@ -134,7 +133,9 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         new_time_series.attributes[PreprocessingAttributeTags.PROCESSING_ALGORITHM] = (
             self.get_algorithm_name()
         )
-        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = self.n_filter
+        new_time_series.attributes[PreprocessingAttributeTags.WINDOW_SIZE] = (
+            self.n_filter
+        )
         new_time_series.attributes[PreprocessingAttributeTags.ENVELOPE_DETECTION] = (
             self.absolute == "abs"
         )
@@ -180,7 +181,7 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
         detectors,
         overall_correction_factor,
         **kwargs,
-    ) -> Tuple[PATimeSeries, dict]:
+    ) -> tuple[PATimeSeries, dict]:
         new_parameters = {}
 
         # Subtract mean
@@ -227,7 +228,7 @@ class NumpyPreProcessor(TimeSeriesProcessingAlgorithm):
 
     def interpolate(
         self, time_series: PATimeSeries, detectors, exact_ratios=True
-    ) -> Tuple[PATimeSeries, dict]:
+    ) -> tuple[PATimeSeries, dict]:
         # Interpolate the data in the time and detector domains.
         # Interpolate in the detector domain
         if self.time_factor == 1 and self.detector_factor == 1:

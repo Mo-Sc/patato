@@ -31,5 +31,5 @@ def get_hdf5_reader(file, mode="r"):
         return IPASCInterface(filename)
 
     reader = HDF5Reader(file)
-    reader._own_file = owns_file
+    reader._owns_file = owns_file
     return reader

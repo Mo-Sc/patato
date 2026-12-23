@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Tuple, Iterable
+from collections.abc import Iterable
 
 import numpy as np
 import xarray
@@ -28,7 +28,7 @@ except ImportError:
 
 from dask.array.core import Array as DaskArray
 
-from ...io.attribute_tags import ReconAttributeTags, AxisNameTags, HDF5Tags
+from ...io.attribute_tags import AxisNameTags, HDF5Tags, ReconAttributeTags
 from ...processing.processing_algorithm import ProcessingResult
 from ...utils.plotting import type_cmaps
 from ...utils.rois.roi_type import ROI
@@ -115,7 +115,7 @@ class DataSequence(ProcessingResult, ABC):
         from copy import copy
 
         c = copy(self)
-        # must not change the original
+        # Setting raw_data on the copy must not change the original
         c.da = self.da.copy(deep=False)
         if cls is not None:
             c.__class__ = cls
@@ -155,7 +155,7 @@ class DataSequence(ProcessingResult, ABC):
     def imshow(
         self,
         ax=None,
-        roi_mask: Tuple["ROI", Iterable["ROI"]] = None,
+        roi_mask: tuple[ROI, Iterable[ROI]] | None = None,
         mask_roi=True,
         cmap=None,
         scale_kwargs=None,
@@ -188,8 +188,8 @@ class DataSequence(ProcessingResult, ABC):
                             overall_mask[np.squeeze(mask)] = True
                     if mask_roi:
                         display_image[~overall_mask] = np.nan
-                except TypeError:
-                    raise ValueError("roi_mask must be a ROI or a tuple of ROIs")
+                except TypeError as e:
+                    raise ValueError("roi_mask must be a ROI or a tuple of ROIs") from e
             else:
                 mask, image_slice = roi_mask.to_mask_slice(self)
                 image_slice = image_slice.to_2d()
@@ -229,13 +229,13 @@ class DataSequence(ProcessingResult, ABC):
         if scalebar:
             from matplotlib_scalebar.scalebar import ScaleBar
 
-            scale_kwargs_defaults = dict(
-                length_fraction=0.1,
-                location="lower right",
-                font_properties=dict(size="xx-small"),
-                box_alpha=0.0,
-                color="w",
-            )
+            scale_kwargs_defaults = {
+                "length_fraction": 0.1,
+                "location": "lower right",
+                "font_properties": {"size": "xx-small"},
+                "box_alpha": 0.0,
+                "color": "w",
+            }
             scale_kwargs_defaults.update(scale_kwargs)
             scalebar = ScaleBar(1, "m", **scale_kwargs_defaults)
             ax.add_artist(scalebar)
@@ -278,7 +278,7 @@ class DataSequence(ProcessingResult, ABC):
     @property
     def raw_data(self):
         # TODO: check if this has side effects in future. Previously, this said if type(self.da.data) == Array:
-        if type(self.da.variable._data) == DaskArray:
+        if isinstance(self.da.variable._data, DaskArray):
             return np.array(self.da.data)
         else:
             return self.da.variable._data
@@ -337,9 +337,8 @@ class ImageSequence(DataSequence):
         return self.concat([self, other])
 
     @staticmethod
-    def concat(sequences: "list[ImageSequence]") -> "ImageSequence":
-        """Join *sequences* along their leading (frame) axis into one sequence of the same type
-        """
+    def concat(sequences: list[ImageSequence]) -> ImageSequence:
+        """Join *sequences* along their leading (frame) axis into one sequence of the same type"""
         if not sequences:
             raise ValueError("concat() requires at least one sequence.")
         if len(sequences) == 1:
@@ -382,7 +381,7 @@ class ImageSequence(DataSequence):
             ReconAttributeTags.Z_FIELD_OF_VIEW,
         ]
         fov = np.array([self.attributes.get(tag, None) for tag in fov_tags])
-        if all([x is None for x in fov_tags]):
+        if all(x is None for x in fov_tags):
             # Old-style data
             n_pixels = self.raw_data.shape[-3:]
             fov = np.array(
@@ -426,7 +425,7 @@ class ImageSequence(DataSequence):
         # pixel centres, with the field of view spanning the outer pixel edges
         xs = [
             x + (np.arange(N) + 0.5) * (y - x) / N
-            for (x, y), N in zip(field_of_view, raw_data.shape[-3:][::-1])
+            for (x, y), N in zip(field_of_view, raw_data.shape[-3:][::-1], strict=False)
         ]
 
         dims = [self.get_ax0_label_meaning(), "z", "y", "x"]

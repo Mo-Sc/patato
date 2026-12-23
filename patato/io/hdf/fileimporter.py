@@ -2,9 +2,9 @@
 #  License: MIT
 
 import copy
+import re
 from abc import ABCMeta, abstractmethod
 from collections import defaultdict
-from typing import Union, Tuple
 
 import dask.array as da
 import h5py
@@ -32,7 +32,7 @@ def slice_1d(data, test_data, slices, dim=-1):
 
     t = data
     for s in slices:
-        # The axis position before slicing, an integer index drops an axis
+        # Before slicing, because an integer index drops an axis
         wl_axis = test_data.ndim + dim
         test_data = test_data[s]
         t = slice_wl(t, s, wl_axis)
@@ -40,9 +40,11 @@ def slice_1d(data, test_data, slices, dim=-1):
 
 
 class ReaderInterface(metaclass=ABCMeta):
+    def close(self):  # noqa: B027  (optional hook for subclasses)
+        pass
 
     def is_clinical(self):
-        # The whole scan, one frame of a slice can be at 0 anyway
+        # Use the whole scan, a slice of a stage scan can also be at z = 0
         z = self._get_scanner_z_position()[:]
         return np.all(np.isnan(z)) or np.all(0.0 == z)
 
@@ -50,8 +52,7 @@ class ReaderInterface(metaclass=ABCMeta):
         from ..hdf.hdf5_interface import HDF5Writer
 
         with h5py.File(filename, "a") as file:
-            with HDF5Writer(file) as writer:
-                writer.save_file(self)
+            HDF5Writer(file).save_file(self)
 
     def __getitem__(self, item):
         s = copy.copy(self)
@@ -59,8 +60,8 @@ class ReaderInterface(metaclass=ABCMeta):
         # check valid
         try:
             s._get_run_numbers()[item]
-        except KeyError:
-            raise KeyError("Invalid slice")
+        except KeyError as e:
+            raise KeyError("Invalid slice") from e
         s.slices.append(item)
         return s
 
@@ -97,10 +98,6 @@ class ReaderInterface(metaclass=ABCMeta):
 
     def get_file_origin(self):
         return None
-
-    @abstractmethod
-    def close(self):
-        pass
 
     @abstractmethod
     def _get_segmentation(self):
@@ -186,9 +183,9 @@ class ReaderInterface(metaclass=ABCMeta):
             np.arange(dataset.shape[2]),
             np.arange(dataset.shape[3]),
         ]
-        coordinates = {a: b for a, b in zip(dims, dim_coords)}
+        coordinates = dict(zip(dims, dim_coords, strict=False))
         new_cls = cls(
-            da.from_array(dataset, chunks=(1,) + dataset.shape[1:]),
+            da.from_array(dataset, chunks=(1, *dataset.shape[1:])),
             dims,
             coordinates,
             attributes,
@@ -337,12 +334,10 @@ class ReaderInterface(metaclass=ABCMeta):
     def get_speed_of_sound(self):
         pass
 
-    @abstractmethod
-    def close(self):
-        pass
-
 
 class WriterInterface(metaclass=ABCMeta):
+    def close(self):  # noqa: B027  (optional hook for subclasses)
+        pass
 
     def save_file(self, reader: ReaderInterface):
         # TODO: implement updating.
@@ -403,10 +398,14 @@ class WriterInterface(metaclass=ABCMeta):
             self.set_speed_of_sound(speed_of_sound)
         if reader.get_datasets() is not None:
             for _, image_group in reader.get_datasets().items():
-                # adapted to support non-numeric keys (dont sort)
+                # Names can have a suffix after the number, or no number at all
                 for key in sorted(
                     image_group,
-                    key=lambda x: int(x[1]) if str(x[1]).isdigit() else float("inf"),
+                    key=lambda x: (
+                        int(number.group())
+                        if (number := re.match(r"\d+", str(x[1])))
+                        else float("inf")
+                    ),
                 ):
                     recon = image_group[key]
                     self.add_image(recon)
@@ -427,16 +426,6 @@ class WriterInterface(metaclass=ABCMeta):
 
     def set_acquisition_delay(self, delay: float):
         """Sets the seconds between the laser pulse and the first recorded sample."""
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        self.close()
-
-    @abstractmethod
-    def close(self):
-        pass
 
     @abstractmethod
     def set_segmentation(self, seg):
@@ -523,7 +512,7 @@ class WriterInterface(metaclass=ABCMeta):
 
     @abstractmethod
     def rename_roi(
-        self, old_name: Union[str, Tuple], new_name: str, new_position: str
+        self, old_name: str | tuple, new_name: str, new_position: str
     ) -> None:
         """
         Rename a region of interest.
@@ -549,8 +538,4 @@ class WriterInterface(metaclass=ABCMeta):
 
     @abstractmethod
     def delete_dso2s(self) -> None:
-        pass
-
-    @abstractmethod
-    def close(self):
         pass

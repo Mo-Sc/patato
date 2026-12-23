@@ -4,20 +4,21 @@
 from __future__ import annotations
 
 import copy
-from typing import Union, Dict, Tuple, Optional, Sequence, TYPE_CHECKING, Type
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 import h5py
 import numpy as np
 import xarray
 
-from .hdf.fileimporter import ReaderInterface, WriterInterface
-from .hdf.hdf5_interface import HDF5Writer
-from .hdf.hdf5_reader_factory import get_hdf5_reader
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.single_image import SingleImage
 from ..core.image_structures.single_parameter_data import SingleParameterData
 from ..utils.roi_operations import get_rim_core_rois
 from ..utils.rois.roi_type import ROI
+from .hdf.fileimporter import ReaderInterface, WriterInterface
+from .hdf.hdf5_interface import HDF5Writer
+from .hdf.hdf5_reader_factory import get_hdf5_reader
 
 if TYPE_CHECKING:
     try:
@@ -26,7 +27,6 @@ if TYPE_CHECKING:
         Array = np.ndarray
     from ..core.image_structures.image_sequence import ImageSequence
 
-from functools import lru_cache
 
 from ..io.attribute_tags import HDF5Tags
 
@@ -37,7 +37,7 @@ class PAData:
     """
 
     @property
-    def shape(self) -> Tuple[int]:
+    def shape(self) -> tuple[int]:
         """
         Returns the shape of the dataset, minus the image size.
 
@@ -48,7 +48,7 @@ class PAData:
         """
         return self.get_time_series().shape[:-2]
 
-    def __getitem__(self, item: Union[slice, Tuple, None]) -> "PAData":
+    def __getitem__(self, item: slice | tuple | None) -> PAData:
         """
         Slice the photoacoustic data. Choose a particular frame/wavelength etc.
 
@@ -92,7 +92,7 @@ class PAData:
     def is_clinical(self):
         return self.scan_reader.is_clinical()
 
-    def set_default_recon(self, rec_name: Optional[str] = None) -> None:
+    def set_default_recon(self, rec_name: str | None = None) -> None:
         """
         Make all returned data be of a particular reconstruction type.
         It is recommended to run this at the start of analysis scripts.
@@ -102,11 +102,11 @@ class PAData:
         rec_name : tuple of str, optional
         """
         if rec_name is None and self.default_recon is None:
-            rec_name = list(self.get_scan_reconstructions().keys())[0]
+            rec_name = next(iter(self.get_scan_reconstructions().keys()))
         if not (self.default_recon is not None and rec_name is None):
             self.default_recon = rec_name
 
-    def copy(self, cls: Optional[Type["PAData"]] = None) -> PAData:
+    def copy(self, cls: type[PAData] | None = None) -> PAData:
         """
         Copy the pa data with changes given.
 
@@ -146,11 +146,11 @@ class PAData:
         """Identifiers the scanner recorded about itself, as written by the vendor."""
         return self.scan_reader.get_device_info()
 
-    def get_acquisition_start_frame(self) -> "int | None":
+    def get_acquisition_start_frame(self) -> int | None:
         """Index of the frame where the user started recording, None if unknown."""
         return self.scan_reader.get_acquisition_start_frame()
 
-    def get_acquisition_delay(self) -> "float | None":
+    def get_acquisition_delay(self) -> float | None:
         """Seconds between the laser pulse and the first recorded sample, None if unknown."""
         return self.scan_reader.get_acquisition_delay()
 
@@ -173,7 +173,7 @@ class PAData:
 
     def get_overall_correction_factor(
         self,
-    ) -> Union[np.ndarray, Array, xarray.DataArray]:
+    ) -> np.ndarray | Array | xarray.DataArray:
         """
         Return the energy correction factors for the dataset.
 
@@ -184,7 +184,7 @@ class PAData:
         """
         return self.scan_reader.get_correction_factor()
 
-    def get_impulse_response(self) -> Union[np.ndarray, Array]:
+    def get_impulse_response(self) -> np.ndarray | Array:
         """
         Return the time-domain impulse response function.
 
@@ -206,7 +206,7 @@ class PAData:
         """
         return self.get_time_series().shape[-1]
 
-    def get_speed_of_sound(self) -> Union[float, None]:
+    def get_speed_of_sound(self) -> float | None:
         """
         Get the speed of sound of the data if it has been set.
 
@@ -217,7 +217,7 @@ class PAData:
         """
         return self.scan_reader.get_speed_of_sound()
 
-    def get_scan_geometry(self) -> Union[np.ndarray, Array]:
+    def get_scan_geometry(self) -> np.ndarray | Array:
         """
         Get the scan detector geometry.
 
@@ -240,7 +240,7 @@ class PAData:
 
     def get_scan_images(
         self, group: str, ignore_default=False, suffix=""
-    ) -> Union[Dict[Tuple[str, str], ImageSequence], ImageSequence]:
+    ) -> dict[tuple[str, str], ImageSequence] | ImageSequence:
         """
         Get the scan images, e.g. reconstructions or so2 etc.
 
@@ -278,7 +278,7 @@ class PAData:
         elif len(us_images) > 1:
             return us_images
         else:
-            return list(us_images.values())[0]
+            return next(iter(us_images.values()))
 
     def get_scan_unmixed(self):
         return self.get_scan_images(HDF5Tags.UNMIXED, suffix=self.default_unmixing_type)
@@ -301,7 +301,7 @@ class PAData:
         Returns
         -------
         """
-        if type(dataset) == dict:
+        if isinstance(dataset, dict):
             raise NotImplementedError
         new_dataset = SingleImage(
             operation(dataset.raw_data, axis=0, keepdims=True),
@@ -412,11 +412,13 @@ class PAData:
         return self.get_scan_images(HDF5Tags.BASELINE_SO2_STANDARD_DEVIATION)
 
     # Some cycling hypoxia analysis here.
-    @lru_cache
     def get_scan_so2_frequency_components(
         self, do_detrend=True, fmin=1e-5, fmax=1000, fnum=1000
     ):
         """
+        Results are cached on the instance (rather than with ``functools.lru_cache``,
+        which would keep every PAData object alive for the life of the process).
+
         Parameters
         ----------
         do_detrend
@@ -427,12 +429,19 @@ class PAData:
         Returns
         -------
         """
+        cache = self.__dict__.setdefault("_so2_frequency_components_cache", {})
+        key = (do_detrend, fmin, fmax, fnum)
+        if key not in cache:
+            cache[key] = self._compute_so2_frequency_components(*key)
+        return cache[key]
+
+    def _compute_so2_frequency_components(self, do_detrend, fmin, fmax, fnum):
         from scipy.signal import detrend, lombscargle
 
         so2 = self.get_scan_images(HDF5Tags.SO2)
-        if type(so2) == dict:
+        if isinstance(so2, dict):
             if len(so2) == 1:
-                so2 = so2[list(so2.keys())[0]]
+                so2 = so2[next(iter(so2.keys()))]
             else:
                 raise NotImplementedError(
                     """Frequency components are only enabled when there is one
@@ -586,7 +595,7 @@ class PAData:
         interpolate: bool = False,
         get_rim_cores=None,
         rim_core_distance=None,
-    ) -> Dict[Tuple[str, str], "ROI"]:
+    ) -> dict[tuple[str, str], ROI]:
         """
         Get the regions of interest from the dataset.
 
@@ -626,7 +635,7 @@ class PAData:
             output_rois = new_out_rois
         return output_rois
 
-    def delete_recons(self, name=None, recon_groups: Optional[Sequence[str]] = None):
+    def delete_recons(self, name=None, recon_groups: Sequence[str] | None = None):
         """
         Delete the reconstructions.
 
@@ -655,7 +664,7 @@ class PAData:
         self.scan_writer.set_speed_of_sound(c)
 
     def delete_rois(
-        self, name_position: Optional[str] = None, number: Optional[str] = None
+        self, name_position: str | None = None, number: str | None = None
     ) -> None:
         """
         Delete a roi with name and number. If number is None, will delete all.
@@ -670,7 +679,7 @@ class PAData:
         """
         self.scan_writer.delete_rois(name_position, number)
 
-    def add_roi(self, roi_data: "ROI", generated: bool = False) -> None:
+    def add_roi(self, roi_data: ROI, generated: bool = False) -> None:
         """
         Add a region of interest to the hdf5 file.
 
@@ -682,7 +691,7 @@ class PAData:
         self.scan_writer.add_roi(roi_data, generated)
 
     def rename_roi(
-        self, old_name: Union[str, Tuple], new_name: str, new_position: str
+        self, old_name: str | tuple, new_name: str, new_position: str
     ) -> None:
         """
         Rename a region of interest.
@@ -702,7 +711,7 @@ class PAData:
         self.scan_writer.delete_dso2s()
 
     @classmethod
-    def from_hdf5(cls, filename: Union[str, h5py.File], mode: str = "r"):
+    def from_hdf5(cls, filename: str | h5py.File, mode: str = "r"):
         """
         Initalize reader and writer for an hdf5 file
         if passed an open h5py file -> doesnt own it,
@@ -726,8 +735,7 @@ class PAData:
 
     def save_hdf5(self, filename: str):
         with h5py.File(filename, "a") as file:
-            with HDF5Writer(file) as writer:
-                writer.save_file(self.scan_reader)
+            HDF5Writer(file).save_file(self.scan_reader)
 
     def save_to_hdf5(self, filename):
         return self.save_hdf5(filename)
@@ -784,7 +792,11 @@ class PAData:
                 measurements.append(self.get_scan_so2())
             elif m == "icg":
                 unmixed = self.get_scan_unmixed()
-                n = [i for i, l in enumerate(unmixed.ax_1_labels) if l.lower() == "icg"]
+                n = [
+                    i
+                    for i, label in enumerate(unmixed.ax_1_labels)
+                    if label.lower() == "icg"
+                ]
                 if len(n) == 0:
                     print("No icg channel found")
                     continue
@@ -839,7 +851,7 @@ class PAData:
             for metric in metrics:
                 if metric in output_table.columns:
                     output_table[metric + "_" + name] = output_table[metric].apply(
-                        lambda t: np.squeeze(method(t, axis=-1))[()]
+                        lambda t, method=method: np.squeeze(method(t, axis=-1))[()]
                     )
 
         if just_summary:

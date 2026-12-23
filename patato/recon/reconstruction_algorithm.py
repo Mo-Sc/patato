@@ -3,17 +3,17 @@
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Sequence, Tuple, Optional, List
+from collections.abc import Sequence
 
 import numpy as np
 
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.reconstruction_image import Reconstruction
 from ..io.attribute_tags import PreprocessingAttributeTags, ReconAttributeTags
-from ..io.msot_data import PAData, HDF5Tags
+from ..io.msot_data import HDF5Tags, PAData
 from ..processing.processing_algorithm import (
-    TimeSeriesProcessingAlgorithm,
     ProcessingResult,
+    TimeSeriesProcessingAlgorithm,
 )
 
 
@@ -34,7 +34,7 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
         self,
         n_pixels: Sequence[int],
         field_of_view: Sequence[float],
-        speed_of_sound: Optional[float] = None,
+        speed_of_sound: float | None = None,
         **kwargs,
     ):
         super().__init__()
@@ -69,7 +69,7 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
         speed_of_sound=None,
         geometry=None,
         **kwargs,
-    ) -> Tuple[Reconstruction, dict, Optional[List[ProcessingResult]]]:
+    ) -> tuple[Reconstruction, dict, list[ProcessingResult] | None]:
         from .. import PAT_MAXIMUM_BATCH_SIZE
 
         if speed_of_sound is None:
@@ -92,9 +92,7 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
 
         irf = pa_data.get_impulse_response() if pa_data is not None else None
         wavelengths = (
-            time_series.ax_1_labels
-            if pa_data is None
-            else pa_data.get_wavelengths()
+            time_series.ax_1_labels if pa_data is None else pa_data.get_wavelengths()
         )
 
         if type(self.field_of_view[0]) in [tuple, list, np.ndarray]:
@@ -114,7 +112,7 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
             new_recons = []
             ts_raw = time_series.raw_data
             shape = ts_raw.shape
-            ts_raw = ts_raw.reshape((-1,) + shape[-2:])
+            ts_raw = ts_raw.reshape((-1, *shape[-2:]))
             for i in range(0, ts_raw.shape[0], PAT_MAXIMUM_BATCH_SIZE):
                 raw = self.reconstruct(
                     ts_raw[i : i + PAT_MAXIMUM_BATCH_SIZE],
@@ -156,12 +154,12 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
             hdf5_sub_name=self.get_algorithm_name(),
             field_of_view=self.field_of_view,
         )
-        # First, so the scan's own speed of sound does not replace the one used here.
+        # First, so that the scan's attributes do not replace those of the reconstruction
         output_data.attributes.update(time_series.attributes)
         output_data.attributes[HDF5Tags.SPEED_OF_SOUND] = speed_of_sound
-        output_data.attributes[
-            ReconAttributeTags.RECONSTRUCTION_ALGORITHM
-        ] = self.get_algorithm_name()
+        output_data.attributes[ReconAttributeTags.RECONSTRUCTION_ALGORITHM] = (
+            self.get_algorithm_name()
+        )
         output_data.attributes[ReconAttributeTags.X_NUMBER_OF_PIXELS] = self.n_pixels[0]
         output_data.attributes[ReconAttributeTags.Y_NUMBER_OF_PIXELS] = self.n_pixels[1]
         output_data.attributes[ReconAttributeTags.Z_NUMBER_OF_PIXELS] = self.n_pixels[2]

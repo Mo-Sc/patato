@@ -63,7 +63,9 @@ def build_ipasc_metadata(reader) -> tuple[dict, dict]:
         Tags.DIMENSIONALITY.tag: "time" if reader.is_clinical() else "space",
         Tags.SIZES.tag: np.array([n_detectors, n_samples, n_wavelengths, n_frames]),
         Tags.AD_SAMPLING_RATE.tag: float(reader.get_sampling_frequency()),
-        Tags.ACQUISITION_WAVELENGTHS.tag: wavelengths_to_ipasc(reader.get_wavelengths()),
+        Tags.ACQUISITION_WAVELENGTHS.tag: wavelengths_to_ipasc(
+            reader.get_wavelengths()
+        ),
     }
 
     # Scanners stamp frames with their local clock, so the acquisition datetime's offset is

@@ -124,6 +124,9 @@ class IPASCTags:
     META_DATA = "meta_data"
     META_DATA_DEVICE = "meta_data_device"
     CORRECTION_FACTOR = "patato_overall_correction_factor"
+    # Names in native IPASC files, the same as in upstream PATATO
+    EXPORT_CORRECTION_FACTOR = "patato_correction_factor"
+    EXPORT_IMPULSE_RESPONSE = "patato_impulse_response"
     DEVICE_INFO = "patato_device_info"
     # Group that holds the IPASC metadata inside a PATATO file
     GROUP = "ipasc"

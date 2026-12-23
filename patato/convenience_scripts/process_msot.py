@@ -9,9 +9,8 @@ import json
 import logging
 import os
 
-from .. import PAData
+from .. import PAData, read_reconstruction_preset
 from ..recon import get_default_recon_preset
-from .. import read_reconstruction_preset
 from ..utils import sort_key
 from ..utils.pipeline import run_pipeline
 
@@ -144,7 +143,13 @@ def main():
         )
 
         if do_ipasc_export:
-            from .. import export_to_ipasc
+            try:
+                from ..io.ipasc import export_to_ipasc
+            except ImportError as e:
+                raise ImportError(
+                    "IPASC export requires the optional 'pacfish' package. "
+                    "Install it with: pip install 'patato[ipasc]'"
+                ) from e
 
             export_to_ipasc(data_file)
 

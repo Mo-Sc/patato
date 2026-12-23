@@ -1,7 +1,7 @@
 import h5py
 import numpy as np
 
-from patato.io.attribute_tags import HDF5Tags, ROITags
+from patato.io.attribute_tags import HDF5Tags
 from patato.io.hdf.hdf5_interface import HDF5Reader, HDF5Writer
 from patato.utils.rois.roi_type import ROI
 
@@ -40,4 +40,3 @@ def test_explicit_roi_frames_and_ids_round_trip(tmp_path):
     assert roi.roi_group_id == 8
     assert roi.roi_id == 9
     reader.file.close()
-

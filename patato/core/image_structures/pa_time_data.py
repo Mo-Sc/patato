@@ -4,12 +4,11 @@
 #  License: MIT
 
 import numpy as np
-import xarray
-from typing import Optional
 import numpy.typing as npt
+import xarray
 
+from ...io.attribute_tags import AxisNameTags
 from ..image_structures.pa_raw_data import PARawData
-from ...io.attribute_tags import HDF5Tags, AxisNameTags
 
 
 class PATimeSeries(PARawData):
@@ -57,7 +56,7 @@ class PATimeSeries(PARawData):
         dataset: npt.ArrayLike,
         wavelengths: npt.ArrayLike,
         fs: float,
-        speed_of_sound: Optional[float] = None,
+        speed_of_sound: float | None = None,
     ):
         """
         Create a PATimeSeries class from a NumPy array.
@@ -85,6 +84,6 @@ class PATimeSeries(PARawData):
             np.arange(dataset.shape[2]),
             np.arange(dataset.shape[3]),
         ]
-        coordinates = {a: b for a, b in zip(dims, dim_coords)}
+        coordinates = dict(zip(dims, dim_coords, strict=False))
         attributes = {"fs": fs, "speedofsound": speed_of_sound}
         return cls(dataset, dims, coordinates, attributes)
