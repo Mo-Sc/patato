@@ -22,6 +22,8 @@ except ImportError:
 class ReferenceBackprojection(ReconstructionAlgorithm):
     """Reference backprojection: Uses JAX in the background."""
 
+    sums_over_detectors = True
+
     def reconstruct(
         self,
         time_series: np.ndarray,

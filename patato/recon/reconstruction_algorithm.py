@@ -9,7 +9,7 @@ import numpy as np
 
 from ..core.image_structures.pa_time_data import PATimeSeries
 from ..core.image_structures.reconstruction_image import Reconstruction
-from ..io.attribute_tags import ReconAttributeTags
+from ..io.attribute_tags import PreprocessingAttributeTags, ReconAttributeTags
 from ..io.msot_data import HDF5Tags, PAData
 from ..processing.processing_algorithm import (
     ProcessingResult,
@@ -18,6 +18,8 @@ from ..processing.processing_algorithm import (
 
 
 class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
+    sums_over_detectors = False
+
     def pre_prepare_data(self, x):
         return x
 
@@ -121,6 +123,12 @@ class ReconstructionAlgorithm(TimeSeriesProcessingAlgorithm, ABC):
                 irf=irf,
                 **kwargs,
                 **self.custom_params,
+            )
+
+        if self.sums_over_detectors:
+            # Interpolated detectors add no signal, so they should not make the image brighter
+            raw_data = raw_data / time_series.attributes.get(
+                PreprocessingAttributeTags.DETECTOR_INTERPOLATION, 1
             )
 
         output_data = Reconstruction(

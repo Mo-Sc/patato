@@ -33,7 +33,7 @@ class TestBackprojection(unittest.TestCase):
             self.filtered_time_series, self.pa, **self.new_settings
         )
         self.assertEqual(r.shape, (1, 2, 1, 334, 333))
-        self.assertAlmostEqual(np.mean(r[0, 0].values), 315.77646795735404, 2)
+        self.assertAlmostEqual(np.mean(r[0, 0].values), 157.88823397867702, 2)
 
         reconstructor = reconstructor_class([1, 333, 334], [1.0, 0.025, 0.025])
         r, _, _ = reconstructor.run(

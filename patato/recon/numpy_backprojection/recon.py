@@ -14,6 +14,8 @@ from .. import ReconstructionAlgorithm
 class SlowBackprojection(ReconstructionAlgorithm):
     """Slow example backprojection."""
 
+    sums_over_detectors = True
+
     def reconstruct(
         self,
         time_series: np.ndarray,

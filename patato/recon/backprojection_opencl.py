@@ -51,6 +51,8 @@ class OpenCLBackprojection(ReconstructionAlgorithm):
     GPUs.
     """
 
+    sums_over_detectors = True
+
     def __init__(
         self, n_pixels: Sequence[int], field_of_view: Sequence[float], **kwargs
     ):
